@@ -113,7 +113,7 @@ def fill_page(page, answers, resume_file):
     return done, list(dict.fromkeys(left))
 
 
-def fill(application_id, progress):
+def fill(application_id, progress, headless=False, keep_open=KEEP_OPEN_SECONDS):
     with db.session() as s:
         application = s.get(db.Application, application_id)
         if not applications.is_approved(application):
@@ -129,7 +129,7 @@ def fill(application_id, progress):
 
     with sync_playwright() as tool:
         try:
-            browser = tool.chromium.launch(channel="msedge", headless=False)
+            browser = tool.chromium.launch(channel="msedge", headless=headless)
         except BrowserError:
             raise RuntimeError("Microsoft Edge could not be opened for form filling.") from None
         page = browser.new_page(no_viewport=True)
@@ -150,7 +150,7 @@ def fill(application_id, progress):
             applications.add_event(application_id, message)
             progress(message)
             confirmed = False
-            end = time.time() + KEEP_OPEN_SECONDS
+            end = time.time() + keep_open
             while time.time() < end and browser.is_connected() and not page.is_closed():
                 page.wait_for_timeout(1000)
                 if not confirmed and page.url.rstrip("/").endswith("/thanks"):

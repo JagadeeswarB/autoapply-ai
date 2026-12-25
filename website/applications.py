@@ -66,11 +66,9 @@ with review:
             st.error(problem)
         if report.get("uploaded"):
             st.info("This is the version you uploaded. Your own edits were not fact-checked.")
-        match = report.get("match")
-        if match:
-            missing = match["required_skills"]["missing"] + match["preferred_skills"]["missing"]
-            if missing:
-                st.write("**Asked for, but not in your resume:** " + common.plain(", ".join(missing)))
+        for reason in job.score_reasons:
+            if reason.startswith("Not in your resume"):
+                st.write(f"**{common.plain(reason)}**. These were not added, because you did not write them.")
         for note in report.get("notes", []):
             st.caption(common.plain(note))
         accepted = [(index, item) for index, item in enumerate(report.get("changes", [])) if item["accepted"]]

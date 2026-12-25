@@ -55,7 +55,7 @@ shown = [job for job in jobs if wanted(job)]
 shown.sort(key=lambda job: (job.score or 0, job.first_seen) if order == "Best match" else (job.first_seen, job.score or 0),
            reverse=True)
 queued = {task.payload.get("job_id") for task in common.active_tasks() if task.kind == "prepare"}
-st.caption(f"{len(shown)} jobs")
+st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}")
 if not shown:
     st.info("No jobs here. Change the filters, or add a job above.")
 

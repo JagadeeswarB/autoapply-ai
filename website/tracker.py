@@ -17,7 +17,7 @@ for column, status in zip(st.columns(4), (db.DRAFT, db.APPLIED, db.INTERVIEW, db
 choice = st.selectbox("Show", ["All"] + [status for status in db.STATUSES if counts[status]])
 
 # Approved is set only on the application's own page, after a review.
-NEXT = [db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN]
+NEXT = [db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN, db.DRAFT]
 for item in rows:
     if choice not in ("All", item.status):
         continue
@@ -38,9 +38,13 @@ for item in rows:
                 if status != item.status:
                     applications.set_status(item.id, status)
                     st.rerun()
-            elif st.button("I applied outside this website", key=f"outside{item.id}"):
-                applications.set_status(item.id, db.APPLIED, elsewhere=True)
-                st.rerun()
+            else:
+                if st.button("I applied outside this website", key=f"outside{item.id}"):
+                    applications.set_status(item.id, db.APPLIED, elsewhere=True)
+                    st.rerun()
+                if st.button("Not interested", key=f"withdraw{item.id}"):
+                    applications.set_status(item.id, db.WITHDRAWN)
+                    st.rerun()
         with st.expander("Notes and follow-up"):
             with st.form(f"notes{item.id}", border=False):
                 notes = st.text_area("Notes", item.notes)

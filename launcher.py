@@ -30,7 +30,26 @@ def start(script, logs):
                             stderr=output, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def pid_file():
+    return paths.JOBS_DIR.parent / "launcher.pid"
+
+
+def stop():
+    """Ask the running launcher to stop the website and worker. It checks for this file every two seconds."""
+    if not pid_file().exists():
+        return "The website was not started by the launcher, or it is already stopped."
+    (paths.JOBS_DIR.parent / "stop").touch()
+    for _ in range(20):
+        time.sleep(1)
+        if not pid_file().exists():
+            return "The website is stopped."
+    return "The website did not answer. Restart the computer to stop it."
+
+
 def main():
+    if "--stop" in sys.argv:
+        print(stop())
+        return
     show = "--no-browser" not in sys.argv
     if is_up():
         if show:
@@ -39,9 +58,12 @@ def main():
     logs = paths.JOBS_DIR.parent / "logs"
     logs.mkdir(exist_ok=True)
     logging.basicConfig(filename=logs / "launcher.log", level=logging.INFO, format="%(asctime)s %(message)s")
+    request = paths.JOBS_DIR.parent / "stop"
+    request.unlink(missing_ok=True)
+    pid_file().write_text(str(os.getpid()))
     running, not_before, waits = {}, {"app.py": 0, "worker.py": 0}, {"app.py": 5, "worker.py": 5}
     try:
-        while True:
+        while not request.exists():
             for script in ("app.py", "worker.py"):
                 process = running.get(script)
                 if process and process.poll() is None:
@@ -60,6 +82,8 @@ def main():
                 show = False
             time.sleep(2)
     finally:
+        request.unlink(missing_ok=True)
+        pid_file().unlink(missing_ok=True)
         for process in running.values():
             if process and process.poll() is None:
                 process.terminate()

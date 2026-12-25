@@ -1,11 +1,16 @@
 """Form filling against a made-up form on this computer. No real site is opened."""
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
 
 from agents import filler
+from services import applications, db, job_store, paths
+from tests.base import TempHome
 
 FORM = """<form onsubmit="window.sent=true;return false">
 <div class="application-question"><div class="application-label">Resume/CV *</div><input type="file" name="resume"></div>
@@ -53,3 +58,60 @@ class FillerTests(unittest.TestCase):
                          "https://jobs.ashbyhq.com/a/1/application")
         for url in ("https://jobs.lever.co.evil.com/a", "http://jobs.lever.co/a", "https://linkedin.com/jobs"):
             self.assertIsNone(filler.form_address("lever", url))
+
+
+class WholeRunTests(TempHome):
+    """The complete run, with a pretend Lever site on this computer that records everything it receives."""
+
+    def test_opens_fills_reports_and_sends_nothing(self):
+        received = []
+
+        class Site(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(FORM.encode())
+
+            def do_POST(self):
+                received.append(self.path)
+
+            def log_message(self, *args):
+                pass
+
+        site = HTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=site.serve_forever, daemon=True).start()
+        self.addCleanup(site.server_close)
+        self.addCleanup(site.shutdown)
+        with db.session() as s:
+            source = db.Source(kind="lever", token="acme", name="Acme", mode="prepare")
+            s.add(source)
+            s.flush()
+            source_id = source.id
+        job_id, _ = job_store.save("Data Scientist", "Acme", "text", "Chennai", [("Acme", "https://jobs.lever.co/acme/1")],
+                                   kind="lever", external_id="1", source_id=source_id)
+        (paths.OUTPUT_DIR / "r.docx").write_bytes(b"x")
+        answers = [{**item, "required": False, "choices": [], "source": ""} for item in ANSWERS]
+        number = applications.prepare(job_id, answers, "r.docx", {"problems": []})
+
+        def run():
+            address = f"http://127.0.0.1:{site.server_port}/apply"
+            with patch.object(filler, "form_address", return_value=address), \
+                    patch.dict(filler.HOSTS, lever="127.0.0.1"):
+                return filler.fill(number, lambda text: None, headless=True, keep_open=1)
+
+        with self.assertRaisesRegex(ValueError, "not approved"):
+            run()
+        with db.session() as s:
+            stamp = applications.fingerprint(s.get(db.Application, number))
+        applications.approve(number, stamp)
+        with self.assertRaisesRegex(ValueError, "turned off"):
+            run()
+        with db.session() as s:
+            s.get(db.Source, source_id).mode = "fill"
+        self.assertIn("mark the application", run())
+        with db.session() as s:
+            application = s.get(db.Application, number)
+            self.assertIn("Expected salary", application.events[-1].text)
+            self.assertEqual(application.status, db.APPROVED)  # filling in is not applying
+        self.assertEqual(received, [])
