@@ -75,8 +75,7 @@ for job in shown[(number - 1) * PAGE_SIZE:number * PAGE_SIZE]:
             common.score_badge(job.score)
         facts = [job.company, job.location, job.employment_type, job.salary, f"Posted {job.posted}" if job.posted else ""]
         st.caption(common.plain(" · ".join(fact for fact in facts if fact)))
-        for reason in job.score_reasons:
-            st.caption("• " + common.plain(reason))
+        st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
         with st.expander("Job description"):
             st.text(job.description or "No description was given.")
         with st.container(horizontal=True):

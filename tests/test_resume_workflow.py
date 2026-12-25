@@ -72,6 +72,11 @@ class ValidatorTests(unittest.TestCase):
         original = "Developed models using Python and worked on data preprocessing and evaluation."
         self.assertTrue(check_rewrite(original, "Built models using Python.", original, JD, ["Python"]))
 
+    def test_rejects_one_thing_becoming_several(self):
+        original = "Implemented an automation tool for CG and VFX teams using image segmentation."
+        rewrite = "Implemented automation tools for CG and VFX teams using image segmentation."
+        self.assertTrue(check_rewrite(original, rewrite, original, JD, []))
+
     def test_terms_match_whole_words(self):
         self.assertFalse(has_term("JavaScript developer", "Java"))
         self.assertFalse(has_term("Wrote C++ code", "C"))

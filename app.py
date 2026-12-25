@@ -3,6 +3,7 @@
 Nothing behind the login is served without a valid session, including files and the live connection.
 """
 import html
+import os
 from urllib.parse import parse_qs, urlsplit
 
 import streamlit as st
@@ -134,7 +135,7 @@ class LoginWall:
         async def send_safely(message):
             if message["type"] == "http.response.start":
                 message = {**message, "headers": [*message.get("headers", []), (b"x-frame-options", b"DENY"),
-                                                  (b"referrer-policy", b"no-referrer")]}
+                                                  (b"referrer-policy", b"same-origin")]}
             await send(message)
         await self.app(scope, receive, send_safely)
 
@@ -153,4 +154,7 @@ app = st.App("website/main.py", middleware=[Middleware(LoginWall)], routes=[
 
 if __name__ == "__main__":
     name = _private_name()
-    app.run(config={"server.corsAllowedOrigins": [f"https://{name}"]} if name else None)
+    options = {"server.port": int(os.getenv("AUTOAPPLY_PORT", "8501"))}
+    if name:
+        options["server.corsAllowedOrigins"] = [f"https://{name}"]
+    app.run(config=options)

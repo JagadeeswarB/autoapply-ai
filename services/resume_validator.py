@@ -92,6 +92,13 @@ def check_rewrite(original, rewritten, master, jd_text, jd_skills):
     if copied:
         problems.append("job-description wording not in your resume: " + ", ".join(copied))
 
+    # "A tool" must not become "tools".
+    before = set(_words(original))
+    several = sorted(word for word in set(words) - before if word.endswith("s") and not word.endswith("ss")
+                     and word[:-1] in before and len(word) > 3)
+    if several:
+        problems.append("one thing became several: " + ", ".join(several))
+
     names = re.findall(r"(?<=[a-z,;] )[A-Z][\w+#.-]*|\b\w*[a-z][A-Z]\w*|\b[A-Z]{2,}\b", rewritten)
     unknown = sorted({name.rstrip(".") for name in names if not stems(name) & source})
     if unknown:

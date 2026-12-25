@@ -280,6 +280,10 @@ class LoginTests(TempHome):
         self.client.get("/logout")
         self.assertFalse(auth.valid_session(token))
 
+    def test_browsers_may_send_this_site_as_the_origin(self):
+        # With "no-referrer", browsers send "Origin: null" and nobody could sign in.
+        self.assertEqual(self.client.get("/login").headers["referrer-policy"], "same-origin")
+
     def test_foreign_addresses_and_sites_are_refused(self):
         self.assertEqual(self.client.get("/login", headers={"host": "evil.example"}).status_code, 421)
         auth.set_password("a long password")

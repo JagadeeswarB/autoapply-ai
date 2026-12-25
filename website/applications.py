@@ -69,8 +69,6 @@ with review:
         match = report.get("match")
         if match:
             missing = match["required_skills"]["missing"] + match["preferred_skills"]["missing"]
-            if match["score"] is not None:
-                st.write(f"**Job keywords found in your resume:** {match['score']}%")
             if missing:
                 st.write("**Asked for, but not in your resume:** " + common.plain(", ".join(missing)))
         for note in report.get("notes", []):
@@ -136,8 +134,7 @@ with answers_tab:
                 attempt(lambda: applications.save_answers(picked, values), "Answers saved")
 
 with job_tab:
-    for reason in job.score_reasons:
-        st.caption("• " + common.plain(reason))
+    st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
     st.text(job.description)
 
 with history:

@@ -58,8 +58,8 @@ def run_prepare(task_id, payload, progress):
     progress("Application preparer: drafting answers from your Profile")
     with db.session() as s:
         job = s.get(db.Job, job_id)
-        details = {"title": job.title, "company": job.company}
-    answers = preparer.draft_answers(details, preparer.links_of(job_id), report)
+        details = {"title": job.title, "company": job.company, "description": job.description}
+    answers = preparer.draft_answers(details, preparer.links_of(job_id))
     applications.prepare(job_id, answers, report["file"], report)
     return "Ready for your review"
 

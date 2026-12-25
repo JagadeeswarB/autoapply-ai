@@ -11,7 +11,7 @@ from pathlib import Path
 from services import paths
 
 HERE = Path(__file__).resolve().parent
-PORT = os.getenv("STREAMLIT_SERVER_PORT", "8501")
+PORT = os.getenv("AUTOAPPLY_PORT", "8501")
 ADDRESS = f"http://localhost:{PORT}"
 WORKER_ALREADY_RUNNING = 3
 

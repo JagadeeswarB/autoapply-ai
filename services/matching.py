@@ -19,6 +19,7 @@ TITLE_POINTS = [
     (80, r"\bai\b.*(engineer|developer|scien)|artificial intelligence|deep learning"),
     (50, r"data (analyst|engineer)|analytics|\bai\b"),
 ]
+UNKNOWN = 55
 OTHER_WORK = re.compile(r"\b(sales|account (director|executive|manager)|recruit|marketing|director|vice president|\bvp\b|"
                         r"head of|counsel|intern|internship|product manager|gtm)\b", re.I)
 YEARS = re.compile(r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?)?\s*(?:years|yrs|year)\b", re.I)
@@ -46,7 +47,7 @@ def required_years(text):
 
 
 def score_job(title, location, description, resume_text, years=4.0, home="Chennai"):
-    """Return (score 0-100, reasons). Parts that the job does not mention are left out, not guessed."""
+    """Return (score 0-100, reasons). A part the job does not state counts as average, so a vague job never wins."""
     parts, reasons = [], []
 
     title_score = next((points for points, rule in TITLE_POINTS if re.search(rule, title, re.I)), 20)
@@ -64,6 +65,7 @@ def score_job(title, location, description, resume_text, years=4.0, home="Chenna
         if missing:
             reasons.append("Not in your resume: " + ", ".join(missing[:8]))
     else:
+        parts.append((45, UNKNOWN))
         reasons.append("Skills: too few named to compare")
 
     needed = required_years(f"{title}\n{description}")
@@ -74,6 +76,7 @@ def score_job(title, location, description, resume_text, years=4.0, home="Chenna
                       70 if gap <= 1 else 35 if gap <= 2 else 0))
         reasons.append(f"Experience: asks for {low}{f' to {high}' if high else '+'} years, you have {years:g}")
     else:
+        parts.append((20, UNKNOWN))
         reasons.append("Experience: not stated")
 
     place = (location or "").lower()
@@ -83,4 +86,7 @@ def score_job(title, location, description, resume_text, years=4.0, home="Chenna
         parts.append((10, points))
         reasons.append(f"Location: {location}")
     total = sum(weight for weight, _ in parts)
-    return round(sum(weight * points for weight, points in parts) / total), reasons
+    score = sum(weight * points for weight, points in parts) / total
+    if needed and needed[0] - years > 2:
+        score *= 0.7  # far too senior, however well the skills fit
+    return round(score), reasons

@@ -6,6 +6,8 @@ import re
 
 from agents import boards
 from services import db, profile
+from services.matching import SKILLS
+from services.resume_validator import has_term
 
 # Question wording -> Profile field. Checked in order against short questions only.
 RULES = [
@@ -24,7 +26,8 @@ RULES = [
 ]
 YES_NO_START = re.compile(r"^(do|are|have|did|will|would|can|is|has|were)\b", re.I)
 STANDARD = ["Full name", "Email", "Phone", "LinkedIn profile", "Current company", "Years of experience",
-            "Notice period", "Current location", "Willing to relocate?", "Expected salary"]
+            "Current job title", "Notice period", "Current location", "Willing to relocate?", "GitHub or portfolio link",
+            "Current salary", "Expected salary"]
 
 
 def answer_for(question, details):
@@ -55,9 +58,11 @@ def _item(question, required, choices, details):
             "source": "profile" if answer else "", "field": field}
 
 
-def cover_note(job, report, details):
+def cover_note(job, details):
     """A short note built only from the Profile and skills found in the resume."""
-    matched = (report["match"]["required_skills"]["matched"] + report["match"]["preferred_skills"]["matched"])[:6]
+    # The fixed skill list is used here, because the model sometimes lists ordinary words as skills.
+    resume = profile.resume_text()
+    matched = [skill for skill in SKILLS if has_term(job["description"], skill) and has_term(resume, skill)][:6]
     years, name = details.get("years_experience"), details.get("full_name")
     lines = ["Dear hiring team,", "",
              f"I am applying for the {job['title']} role at {job['company']}."
@@ -67,7 +72,7 @@ def cover_note(job, report, details):
     return "\n".join(lines + ["", "I would welcome the chance to discuss the role.", "", name or ""]).strip()
 
 
-def draft_answers(job, links, report):
+def draft_answers(job, links):
     """links holds (kind, external id, address) for each place the job was found."""
     details = profile.load()
     asked = []
@@ -81,7 +86,7 @@ def draft_answers(job, links, report):
             break
     items = [_item(question, required, choices, details) for question, required, choices in asked] or \
         [_item(question, False, [], details) for question in STANDARD]
-    items.append({"question": "Cover note", "answer": cover_note(job, report, details), "required": False,
+    items.append({"question": "Cover note", "answer": cover_note(job, details), "required": False,
                   "choices": [], "source": "drafted", "field": ""})
     return items
 

@@ -22,6 +22,15 @@ READ_FIELDS = """() => {
     return b.width > 1 && b.height > 1 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const text = el => (el ? el.innerText || el.textContent || '' : '').replace(/\\s+/g, ' ').trim();
   const label = el => {
+    // Lever writes the question beside the field. The field's own label is only "Yes" or "Type your response".
+    const question = el.closest('.application-question');
+    const own = question && text(question.querySelector('.application-label'));
+    if (own) return own;
+    if (['radio', 'checkbox'].includes(el.type)) {
+      const group = el.closest('fieldset, [role=group], [role=radiogroup], [class*=fieldEntry]');
+      const name = group && text(group.querySelector('legend, label'));
+      if (name) return name;
+    }
     if (el.labels && el.labels.length) return text(el.labels[0]);
     const by = el.getAttribute('aria-labelledby');
     if (by) return by.split(' ').map(id => text(document.getElementById(id))).join(' ').trim();
