@@ -1,6 +1,8 @@
 requests
 python-dotenv
-streamlit
+streamlit>=1.65
+sqlalchemy>=2,<3
+playwright
 mcp>=2,<3
 pymupdf
 python-docx

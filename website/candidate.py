@@ -1,0 +1,44 @@
+import streamlit as st
+
+from services import db, job_store, paths, profile
+from website import common
+
+st.title("Profile")
+st.caption("Answers come only from this page. Anything left blank stays blank in your applications.")
+
+master = paths.get_master_file()
+with st.container(border=True):
+    st.markdown("**Master resume**")
+    if master:
+        st.caption(f"{master.name}, {len(profile.resume_text().split())} words read. The website only reads this file.")
+        if master.suffix.lower() == ".pdf":
+            st.caption("Tailored resumes get a plain layout, because the original is a PDF. "
+                       "A Word version would keep its own design.")
+        with st.expander("Text the website reads"):
+            st.text(profile.resume_text())
+    else:
+        st.warning("Save your resume as master_resume.docx or master_resume.pdf in Codes\\data\\default_resume.")
+
+details = profile.load()
+groups = [("About you", "text", ""),
+          ("Personal answers", "sensitive", "Used in an application only when the form asks. Never guessed."),
+          ("Private", "private", "Never put into an application. For your own reference.")]
+with st.form("profile"):
+    values = {}
+    for title, kind, note in groups:
+        st.markdown(f"#### {title}")
+        if note:
+            st.caption(note)
+        columns = st.columns(2)
+        for index, (name, label, _) in enumerate(field for field in profile.FIELDS if field[2] == kind):
+            values[name] = columns[index % 2].text_input(label, details.get(name, ""))
+    if st.form_submit_button("Save profile", type="primary"):
+        try:
+            float(values["years_experience"] or 0)
+        except ValueError:
+            st.error("Years of experience must be a number, such as 4 or 4.5.")
+        else:
+            profile.save(values)
+            job_store.rescore_all()
+            common.flash("Profile saved, and jobs scored again")
+            st.rerun()

@@ -1,0 +1,18 @@
+[server]
+# Only this computer can connect. iPhone access goes through Tailscale, never through an open port.
+address = "127.0.0.1"
+port = 8501
+headless = true
+maxUploadSize = 10
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"
+
+[theme]
+primaryColor = "#2563eb"
+baseRadius = "0.6rem"

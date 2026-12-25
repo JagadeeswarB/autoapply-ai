@@ -1,0 +1,122 @@
+"""Save jobs, merge duplicates and keep every application link."""
+import hashlib
+import json
+from datetime import datetime
+from urllib.parse import urlsplit
+
+from sqlalchemy import select
+
+from services import db, paths, profile
+from services.matching import score_job
+
+
+def safe_link(url):
+    """Accept only ordinary web addresses, because links come from outside."""
+    url = (url or "").strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    return url if parts.scheme in ("http", "https") and parts.hostname and len(url) < 4000 else None
+
+
+def _city(location):
+    return db.normalise((location or "").split(",")[0].split("(")[0])
+
+
+def dedupe_key(title, company):
+    return f"{db.normalise(title)}|{db.normalise(company)}"
+
+
+def _find(s, kind, external_id, key, location, urls):
+    if external_id and kind != "google":
+        found = s.scalar(select(db.Job).join(db.JobLink).where(
+            db.JobLink.kind == kind, db.JobLink.external_id == external_id))
+        if found:
+            return found
+    for job in s.scalars(select(db.Job).where(db.Job.dedupe_key == key).order_by(db.Job.first_seen)):
+        if any(link.url in urls for link in job.links):
+            return job
+        # Two openings on the same company page are different jobs, even under one title.
+        if kind != "google" and any(link.kind == kind and link.external_id != external_id for link in job.links):
+            continue
+        if not job.location or not location or _city(job.location) == _city(location):
+            return job
+    return None
+
+
+def save(title, company, description="", location="", links=(), kind="pasted", external_id="", source_id=None,
+         posted="", salary="", employment_type=""):
+    """Add a job, or merge it into the one already saved. Returns (job id, whether it is new)."""
+    title, company = (title or "").strip() or "Untitled role", (company or "").strip() or "Unknown company"
+    description = description or ""
+    links = [(label, url.strip()) for label, url in links if safe_link(url)]
+    key = dedupe_key(title, company)
+    with db.session() as s:
+        job = _find(s, kind, external_id, key, location, {url for _, url in links})
+        new = job is None
+        if new:
+            job_id = hashlib.sha1(f"{key}|{_city(location)}|{kind}|{external_id if kind != 'google' else ''}"
+                                  .encode()).hexdigest()[:8]
+            while s.get(db.Job, job_id):
+                job_id = hashlib.sha1(job_id.encode()).hexdigest()[:8]
+            job = db.Job(id=job_id, title=title[:400], company=company[:300], dedupe_key=key[:700], links=[],
+                         location="", description="")
+            s.add(job)
+        # The longer text is normally the complete one.
+        if len(description) > len(job.description or ""):
+            job.description = description
+        for name, value in (("location", location), ("posted", posted), ("salary", salary),
+                            ("employment_type", employment_type)):
+            if value and (not getattr(job, name) or name == "posted"):
+                setattr(job, name, str(value)[:200] if name != "posted" else str(value)[:100])
+        job.last_seen, job.closed = datetime.now(), False
+        known = {link.url for link in job.links}
+        for label, url in links:
+            if url not in known:
+                known.add(url)
+                job.links.append(db.JobLink(kind=kind, source_id=source_id, external_id=external_id,
+                                            label=label[:200], url=url))
+        score_one(job)
+        return job.id, new
+
+
+def score_one(job, resume=None, details=None):
+    details = details or profile.load()
+    resume = profile.resume_text() if resume is None else resume
+    job.score, job.score_reasons = score_job(job.title, job.location, job.description, resume,
+                                             float(details.get("years_experience") or 0),
+                                             details.get("home_city") or "Chennai")
+
+
+def rescore_all():
+    """Score every job again, after the resume or profile changed."""
+    details, resume = profile.load(), profile.resume_text()
+    with db.session() as s:
+        for job in s.scalars(select(db.Job)):
+            score_one(job, resume, details)
+
+
+def import_old_files():
+    """Bring jobs and resumes saved by the first dashboard into the database, once."""
+    if db.get_setting("old_files_imported"):
+        return 0
+    count = 0
+    with db.session() as s:
+        for path in paths.JOBS_DIR.glob("*.json"):
+            old = json.loads(path.read_text(encoding="utf-8"))
+            if s.get(db.Job, old["id"]):
+                continue
+            job = db.Job(id=old["id"], title=old["title"], company=old["company"], description=old["description"],
+                         dedupe_key=dedupe_key(old["title"], old["company"]), links=[], location="")
+            score_one(job)
+            s.add(job)
+            count += 1
+        s.flush()
+        for path in paths.OUTPUT_DIR.glob("*.json"):
+            report = json.loads(path.read_text(encoding="utf-8"))
+            if s.get(db.Job, report["job_id"]) and (paths.OUTPUT_DIR / report["file"]).exists():
+                s.add(db.Resume(job_id=report["job_id"], file=report["file"], report=report,
+                                created=datetime.fromtimestamp(report["created"])))
+    db.set_setting("old_files_imported", True)
+    return count

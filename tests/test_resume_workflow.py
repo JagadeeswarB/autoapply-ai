@@ -8,7 +8,7 @@ from unittest.mock import patch
 from docx import Document
 
 from orchestration import resume_workflow as workflow
-from services import paths
+from services import db, job_store, paths
 from services.resume_parser import bullet_groups, read_lines
 from services.resume_validator import check_rewrite, has_term
 
@@ -88,12 +88,13 @@ class WorkflowTests(unittest.TestCase):
             patcher = patch.object(paths, name, root / name)
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.addCleanup(db.close)
         self.master = root / "RESUME_DIR" / "master_resume.docx"
         sample_resume(self.master)
 
     def test_end_to_end(self):
         before = hashlib.sha256(self.master.read_bytes()).hexdigest()
-        job_id = workflow.save_job({"title": "Data Scientist", "company_name": "A/B Co", "description": JD})
+        job_id, _ = job_store.save("Data Scientist", "A/B Co", JD)
         with patch.object(workflow, "ask_json", fake_model):
             report = workflow.tailor_resume(job_id)
 
@@ -107,7 +108,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("Tools: SQL, Python, Excel, Tableau", text)
         self.assertLess(text.index("Developed Python churn models that reached 87% accuracy."),
                         text.index("Prepared monthly finance team reports in Excel."))
-        self.assertEqual(workflow.latest_report(job_id)["file"], report["file"])
 
     def test_job_id_cannot_leave_the_folder(self):
         with self.assertRaises(ValueError):

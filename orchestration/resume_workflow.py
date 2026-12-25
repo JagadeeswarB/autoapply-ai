@@ -6,21 +6,18 @@ experience and project bullets are, and Python keeps the original text of any re
 import hashlib
 import json
 import re
-import shutil
-import subprocess
 import time
 from datetime import datetime
 
 from docx import Document
 
-from services import paths
+from services import db, paths
 from services.llm import ask_json
 from services.resume_parser import BULLET, bullet_groups, load_master, read_lines, resume_text
 from services.resume_validator import check_document, check_rewrite, has_term, stems
 
 MAX_JD_CHARS = 9000
 MAX_BULLETS = 16
-HERMES_SERVER = "autoapply-resume"
 
 _LIST = {"type": "array", "items": {"type": "string"}, "maxItems": 20}
 JD_SCHEMA = {
@@ -46,24 +43,14 @@ REWRITE_ATTEMPTS = 2
 
 # ---------- jobs ----------
 
-def save_job(job):
-    """Store a job found by job_search.py and return its short id."""
-    title = job.get("title") or "Untitled role"
-    company = job.get("company_name") or "Unknown company"
-    description = job.get("description") or ""
-    job_id = hashlib.sha1(f"{title}|{company}|{description}".encode()).hexdigest()[:8]
-    record = {"id": job_id, "title": title, "company": company, "description": description}
-    (paths.JOBS_DIR / f"{job_id}.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
-    return job_id
-
-
 def load_job(job_id):
     if not re.fullmatch(r"[0-9a-f]{8}", job_id):
         raise ValueError("A job id is 8 characters, 0-9 and a-f.")
-    path = paths.JOBS_DIR / f"{job_id}.json"
-    if not path.exists():
-        raise ValueError(f"No saved job with id {job_id}.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    with db.session() as s:
+        job = s.get(db.Job, job_id)
+        if not job:
+            raise ValueError(f"No saved job with id {job_id}.")
+        return {"id": job.id, "title": job.title, "company": job.company, "description": job.description}
 
 
 # ---------- analysis ----------
@@ -324,34 +311,4 @@ def tailor_resume(job_id, progress=lambda message: None):
               "created": time.time(), "seconds": round(time.time() - started), "analysis": analysis,
               "match": match, "changes": changes, "notes": notes, "problems": problems}
     output.with_suffix(".json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    return report
-
-
-def latest_report(job_id, after=0.0):
-    """Return the newest report for a job created after a given time, or None."""
-    reports = []
-    for path in paths.OUTPUT_DIR.glob("*.json"):
-        report = json.loads(path.read_text(encoding="utf-8"))
-        if report["job_id"] == job_id and report["created"] >= after:
-            reports.append(report)
-    return max(reports, key=lambda report: report["created"], default=None)
-
-
-def tailor_with_hermes(job_id, timeout=900):
-    """Ask Hermes to run the resume tool, then read the report the tool saved."""
-    load_job(job_id)
-    hermes = shutil.which("hermes")
-    if not hermes:
-        raise RuntimeError("Hermes was not found.")
-    started = time.time()
-    prompt = f'Call the tool tailor_resume_for_job with job_id "{job_id}". Then reply with only the file name.'
-    try:
-        done = subprocess.run([hermes, "-z", prompt, "-t", HERMES_SERVER, "--reasoning", "none"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
-        detail = (done.stdout or done.stderr or "").strip()[-400:]
-    except subprocess.TimeoutExpired:
-        detail = f"No answer within {timeout} seconds."
-    report = latest_report(job_id, after=started)
-    if not report:
-        raise RuntimeError(f"Hermes did not produce a resume. {detail}")
     return report

@@ -1,0 +1,86 @@
+"""Score a job against the resume and profile with fixed rules. No model is involved."""
+import re
+
+from services.resume_validator import has_term
+
+SKILLS = """Python;SQL;C++;Java;Scala;JavaScript;TypeScript;C#;MATLAB;SAS;SPSS;Machine Learning;Deep Learning;
+Natural Language Processing;Computer Vision;Generative AI;Large Language Models;RAG;Prompt Engineering;Fine-tuning;
+LangChain;LangGraph;LlamaIndex;Hugging Face;Transformers;BERT;OpenAI;Vector Database;Embeddings;Knowledge Graph;
+TensorFlow;PyTorch;Keras;Scikit-learn;XGBoost;LightGBM;Pandas;NumPy;Matplotlib;NLTK;SpaCy;OpenCV;YOLO;OCR;
+Image Segmentation;Object Detection;Speech Recognition;Recommendation;Time Series;Forecasting;A/B Testing;Statistics;
+Causal Inference;Reinforcement Learning;Clustering;Regression;Classification;Feature Engineering;
+Exploratory Data Analysis;Data Visualization;Tableau;Power BI;Looker;Excel;AWS;Azure;GCP;SageMaker;Vertex AI;
+Databricks;Snowflake;BigQuery;Redshift;Spark;PySpark;Hadoop;Hive;Kafka;Airflow;dbt;ETL;Data Engineering;Docker;
+Kubernetes;CI/CD;Git;GitHub;MLOps;MLflow;Kubeflow;Model Deployment;Flask;FastAPI;Django;REST API;PostgreSQL;MySQL;
+MongoDB;Redis;Elasticsearch;Linux;Ollama;CUDA""".replace("\n", "").split(";")
+
+TITLE_POINTS = [
+    (100, r"data scien|machine learning|\bml\b|\bnlp\b|computer vision|applied scien|gen ?ai|generative ai|\bllm"),
+    (80, r"\bai\b.*(engineer|developer|scien)|artificial intelligence|deep learning"),
+    (50, r"data (analyst|engineer)|analytics|\bai\b"),
+]
+OTHER_WORK = re.compile(r"\b(sales|account (director|executive|manager)|recruit|marketing|director|vice president|\bvp\b|"
+                        r"head of|counsel|intern|internship|product manager|gtm)\b", re.I)
+YEARS = re.compile(r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?)?\s*(?:years|yrs|year)\b", re.I)
+INDIA = re.compile(r"india|chennai|bengaluru|bangalore|hyderabad|pune|mumbai|gurgaon|gurugram|noida|delhi|"
+                   r"tamil nadu|karnataka|telangana|maharashtra|kochi|coimbatore|kolkata|ahmedabad", re.I)
+
+
+def is_relevant(title, location):
+    """Whether a company page's job is worth saving: a matching role, in India or remote within India."""
+    return bool(INDIA.search(location or "") and any(re.search(rule, title, re.I) for _, rule in TITLE_POINTS)
+                and not OTHER_WORK.search(title))
+
+
+def required_years(text):
+    """The experience a description asks for, as (low, high). Company ages and similar numbers are ignored."""
+    for match in YEARS.finditer(text):
+        # Only the same sentence counts.
+        around = re.split(r"[.;]\s", text[max(0, match.start() - 60):match.start()])[-1] + \
+            re.split(r"[.;]\s", text[match.start():match.end() + 60])[0]
+        around = around.lower()
+        low = int(match.group(1))
+        if low <= 25 and "experience" in around and not re.search(r"founded|history|over the last|past", around):
+            return low, int(match.group(2)) if match.group(2) else None
+    return None
+
+
+def score_job(title, location, description, resume_text, years=4.0, home="Chennai"):
+    """Return (score 0-100, reasons). Parts that the job does not mention are left out, not guessed."""
+    parts, reasons = [], []
+
+    title_score = next((points for points, rule in TITLE_POINTS if re.search(rule, title, re.I)), 20)
+    if OTHER_WORK.search(title):
+        title_score = min(title_score, 30)
+    parts.append((25, title_score))
+    reasons.append(f"Role: {'close match' if title_score >= 80 else 'partial match' if title_score >= 50 else 'different kind of role'}")
+
+    asked = [skill for skill in SKILLS if has_term(description, skill)]
+    if len(asked) >= 3 and resume_text:
+        have = [skill for skill in asked if has_term(resume_text, skill)]
+        missing = [skill for skill in asked if skill not in have]
+        parts.append((45, 100 * len(have) / len(asked)))
+        reasons.append(f"Skills: {len(have)} of {len(asked)} found in your resume")
+        if missing:
+            reasons.append("Not in your resume: " + ", ".join(missing[:8]))
+    else:
+        reasons.append("Skills: too few named to compare")
+
+    needed = required_years(f"{title}\n{description}")
+    if needed:
+        low, high = needed
+        gap = low - years
+        parts.append((20, 100 if gap <= 0 and (high is None or years <= high + 1) else
+                      70 if gap <= 1 else 35 if gap <= 2 else 0))
+        reasons.append(f"Experience: asks for {low}{f' to {high}' if high else '+'} years, you have {years:g}")
+    else:
+        reasons.append("Experience: not stated")
+
+    place = (location or "").lower()
+    if place:
+        points = 100 if home.lower() in place else 85 if re.search(r"remote|anywhere", place) else \
+            55 if INDIA.search(place) else 10
+        parts.append((10, points))
+        reasons.append(f"Location: {location}")
+    total = sum(weight for weight, _ in parts)
+    return round(sum(weight * points for weight, points in parts) / total), reasons
