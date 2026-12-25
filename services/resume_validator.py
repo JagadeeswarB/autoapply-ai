@@ -18,6 +18,7 @@ specializing specialized specialising specialised proficient skilled""".split())
 # "Wrote queries for a model" must not become "Built a model".
 OWNERSHIP = {"built", "build", "building", "developed", "developing", "designed", "designing", "created",
              "creating", "implemented", "implementing", "engineered", "launched", "established", "trained"}
+LEADING = {"led", "lead", "leading", "managed", "managing", "headed", "supervised", "mentored", "directed"}
 FILLER = {"worked", "work", "working", "responsible", "involved", "various", "helped", "etc"}
 STOP = set("""a an and are as at be by for from in into is it its of on or that the their this to using
 used use with within through via across while which who will you your we our new more other such""".split())
@@ -88,6 +89,8 @@ def check_rewrite(original, rewritten, master, jd_text, jd_skills):
     dropped = sorted(word for word in details if not stems(word) & stems(rewritten))
     if len(dropped) > 0.25 * len(details):
         problems.append("dropped details: " + ", ".join(dropped))
+    if set(_words(original)) & LEADING and not set(words) & LEADING:
+        problems.append("dropped that you led or managed people")
     copied = sorted({word for word in added if stems(word) & job and not stems(word) & resume})
     if copied:
         problems.append("job-description wording not in your resume: " + ", ".join(copied))

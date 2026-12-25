@@ -77,6 +77,11 @@ class ValidatorTests(unittest.TestCase):
         rewrite = "Implemented automation tools for CG and VFX teams using image segmentation."
         self.assertTrue(check_rewrite(original, rewrite, original, JD, []))
 
+    def test_keeps_leadership(self):
+        original = "Spearheaded AI projects while leading a team of 10 NLP professionals."
+        self.assertTrue(check_rewrite(original, "Spearheaded AI projects with a team of 10 NLP professionals.",
+                                      original, JD, []))
+
     def test_terms_match_whole_words(self):
         self.assertFalse(has_term("JavaScript developer", "Java"))
         self.assertFalse(has_term("Wrote C++ code", "C"))
