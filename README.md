@@ -1,8 +1,10 @@
 # AutoApply AI
 
-A private job-search website that runs on your own Windows computer. It finds jobs, scores them against your resume, tailors a copy of the resume for each job with a local AI model, and tracks your applications.
+AutoApply AI is a job-search assistant that runs on your own computer. It finds jobs, shows how well each one matches your resume, and makes a tailored copy of your resume for the best matches and any job you choose. It also drafts your answers and keeps track of where you applied.
 
-**It never sends an application.** You approve each one, then press Apply or Submit yourself.
+**You stay in control.** It never sends an application. You review and approve each one, then press Apply yourself.
+
+Built with Python, Streamlit and Ollama.
 
 ## What it does
 
