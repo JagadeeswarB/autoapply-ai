@@ -7,3 +7,4 @@ generated_resumes/
 .idea/
 *.log
 .streamlit/secrets.toml
+*.stackdump
