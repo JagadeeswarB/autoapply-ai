@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 
 from services import db, paths, profile
+from services import spam
 from services.matching import score_job
 
 
@@ -60,7 +61,7 @@ def save(title, company, description="", location="", links=(), kind="pasted", e
                                   .encode()).hexdigest()[:8]
             while s.get(db.Job, job_id):
                 job_id = hashlib.sha1(job_id.encode()).hexdigest()[:8]
-            job = db.Job(id=job_id, title=title[:400], company=company[:300], dedupe_key=key[:700], links=[],
+            job = db.Job(id=job_id, number=db.next_number(), title=title[:400], company=company[:300], dedupe_key=key[:700], links=[],
                          location="", description="")
             s.add(job)
         # The longer text is normally the complete one.
@@ -78,7 +79,39 @@ def save(title, company, description="", location="", links=(), kind="pasted", e
                 job.links.append(db.JobLink(kind=kind, source_id=source_id, external_id=external_id,
                                             label=label[:200], url=url))
         score_one(job)
+        check_spam(job)
         return job.id, new
+
+
+def add_description(job_id, text):
+    """Give a job its full text, pasted by the user, and score it again."""
+    text = (text or "").replace("\xa0", " ").strip()
+    if len(text) < 200:
+        raise ValueError("Copy the whole job description. This text is too short.")
+    with db.session() as s:
+        job = s.get(db.Job, job_id)
+        job.description = text[:20000]
+        score_one(job)
+        check_spam(job)
+
+
+def check_spam(job):
+    from_company = any(link.kind in ("greenhouse", "lever", "ashby") and link.source_id for link in job.links)
+    level, reasons = spam.check(job.title, job.company, job.description, [link.url for link in job.links], from_company)
+    if level != job.spam_level or reasons != job.spam_reasons:
+        job.spam_level, job.spam_reasons = level, reasons
+        # New warning signs need a new look, even if the user trusted the post before.
+        job.spam_cleared = False
+
+
+def check_all_spam():
+    """Check the jobs saved before the spam check existed, once for each version of its rules."""
+    if db.get_setting("spam_rules") == spam.VERSION:
+        return
+    with db.session() as s:
+        for job in s.scalars(select(db.Job)):
+            check_spam(job)
+    db.set_setting("spam_rules", spam.VERSION)
 
 
 def score_one(job, resume=None, details=None):
@@ -86,7 +119,8 @@ def score_one(job, resume=None, details=None):
     resume = profile.resume_text() if resume is None else resume
     job.score, job.score_reasons = score_job(job.title, job.location, job.description, resume,
                                              float(details.get("years_experience") or 0),
-                                             details.get("home_city") or "Chennai")
+                                             details.get("home_city") or "",
+                                             db.get_setting("search_queries"), db.get_setting("search_location"))
 
 
 def rescore_all():
@@ -107,7 +141,7 @@ def import_old_files():
             old = json.loads(path.read_text(encoding="utf-8"))
             if s.get(db.Job, old["id"]):
                 continue
-            job = db.Job(id=old["id"], title=old["title"], company=old["company"], description=old["description"],
+            job = db.Job(id=old["id"], number=db.next_number(), title=old["title"], company=old["company"], description=old["description"],
                          dedupe_key=dedupe_key(old["title"], old["company"]), links=[], location="")
             score_one(job)
             s.add(job)

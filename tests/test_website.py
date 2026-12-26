@@ -12,7 +12,7 @@ import job_search
 import worker
 from agents import boards, finder, preparer, tailor
 from orchestration import resume_workflow as workflow
-from services import applications, auth, backup, db, job_store, paths, profile
+from services import applications, auth, backup, db, job_store, keys, paths, profile
 from services.matching import is_relevant, required_years, score_job
 from tests.base import TempHome
 from tests.test_resume_workflow import JD, fake_model, sample_resume
@@ -80,6 +80,7 @@ class JobTests(TempHome):
 class SearchTests(TempHome):
     def test_search_counts_quota_and_skips_finished_queries(self):
         db.set_setting("monthly_search_limit", 3)
+        keys.save(keys.SERPAPI, "test-key")
         ran, done = [], []
         with patch.object(finder, "search_jobs", lambda query, place: ran.append(query) or [google_job()]):
             finder.search_google(lambda text: None, {"Data Scientist"}, done.append)
@@ -229,6 +230,7 @@ class ApplicationTests(TempHome):
 
 class WorkerTests(TempHome):
     def test_schedule_runs_once_a_day_and_catches_up(self):
+        db.set_setting("setup_done", True)
         worker.schedule(datetime(2027, 1, 1, 6, 0))
         self.assertEqual(count(db.Task), 1)  # the backup only
         worker.schedule(datetime(2027, 1, 1, 13, 0))

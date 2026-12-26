@@ -50,7 +50,7 @@ def load_job(job_id):
         job = s.get(db.Job, job_id)
         if not job:
             raise ValueError(f"No saved job with id {job_id}.")
-        return {"id": job.id, "title": job.title, "company": job.company, "description": job.description}
+        return {"id": job.id, "code": job.code, "title": job.title, "company": job.company, "description": job.description}
 
 
 # ---------- analysis ----------
@@ -299,7 +299,7 @@ def tailor_resume(job_id, progress=lambda message: None):
 
     progress("Saving and checking the new resume")
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    output = paths.OUTPUT_DIR / f"{paths.safe_name(job['company'])}_{paths.safe_name(job['title'])}_{stamp}.docx"
+    output = paths.OUTPUT_DIR / f"{job['code']}_{paths.safe_name(job['company'])}_{paths.safe_name(job['title'])}_{stamp}.docx"
     document.save(output)
 
     changed = {change["original_line"] for change in changes if change["accepted"]}
@@ -307,7 +307,7 @@ def tailor_resume(job_id, progress=lambda message: None):
     if hashlib.sha256(master.read_bytes()).hexdigest() != fingerprint:
         problems.append("The master resume changed while this ran.")
 
-    report = {"job_id": job_id, "title": job["title"], "company": job["company"], "file": output.name,
+    report = {"job_id": job_id, "code": job["code"], "title": job["title"], "company": job["company"], "file": output.name,
               "created": time.time(), "seconds": round(time.time() - started), "analysis": analysis,
               "match": match, "changes": changes, "notes": notes, "problems": problems}
     output.with_suffix(".json").write_text(json.dumps(report, indent=2), encoding="utf-8")

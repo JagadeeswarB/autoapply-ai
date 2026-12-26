@@ -2,23 +2,22 @@
 
 The website runs this once a day through its worker. Running this file directly also uses the quota.
 """
-import os
-
 import requests
-from dotenv import load_dotenv
 
-load_dotenv()
+from services import keys
 
 URL = "https://serpapi.com/search.json"
 ACCOUNT_URL = "https://serpapi.com/account.json"
 LOCATION = "Chennai, Tamil Nadu, India"
+COUNTRIES = {"india": "in", "united states": "us", "united kingdom": "uk", "canada": "ca", "australia": "au",
+             "germany": "de", "singapore": "sg", "united arab emirates": "ae", "ireland": "ie", "netherlands": "nl"}
 SEARCH_QUERIES = ["Data Scientist", "Data Science Engineer", "Machine Learning Engineer", "Senior Data Scientist"]
 
 
 def _get(url, params):
-    key = os.getenv("SERPAPI_KEY")
+    key = keys.get(keys.SERPAPI)
     if not key:
-        raise RuntimeError("SERPAPI_KEY was not found in the .env file.")
+        raise RuntimeError("Add a SerpApi key in Settings to search Google.")
     # The key is part of the address, so an error from requests must never be shown or saved.
     try:
         response = requests.get(url, params={**params, "api_key": key}, timeout=60)
@@ -31,8 +30,19 @@ def _get(url, params):
 
 def search_jobs(query, location=LOCATION):
     """Return the raw Google Jobs results for one query, from every site Google lists."""
-    data = _get(URL, {"engine": "google_jobs", "q": query, "location": location, "hl": "en", "gl": "in"})
+    data = _get(URL, {"engine": "google_jobs", "q": query, "location": location, "hl": "en", **country(location)})
     return data.get("jobs_results") or []
+
+
+def web_search(query, location=LOCATION):
+    """Return ordinary Google results from the last week. This also uses one search."""
+    data = _get(URL, {"engine": "google", "q": query, "hl": "en", "num": 20, "tbs": "qdr:w", **country(location)})
+    return data.get("organic_results") or []
+
+
+def country(location):
+    code = COUNTRIES.get((location or "").split(",")[-1].strip().lower())
+    return {"gl": code} if code else {}
 
 
 def searches_left():

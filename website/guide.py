@@ -1,0 +1,48 @@
+import streamlit as st
+
+from services import db, llm, paths, setup
+from website import common
+
+common.head("Guide", "What to do each day, and what the website does for you.")
+
+st.subheader("Your setup")
+with st.container(border=True, key="card_check"):
+    blank = setup.blank_details()
+    for done, text, page in (
+            (bool(llm.provider()), f"AI model: {llm.describe()}", "settings.py"),
+            (bool(paths.get_master_file()), "Master resume", "candidate.py"),
+            (not blank, "Profile" + (f", still blank: {', '.join(blank)}" if blank else " is complete"), "candidate.py"),
+            (True, f"{common.MODES[db.get_setting('apply_mode')][0]}, {db.get_setting('daily_jobs')} jobs a day", "settings.py")):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f"{'✅' if done else '⬜'} {common.plain(text)}")
+            st.page_link(page, label="Open")
+
+st.subheader("From a new job to an interview")
+for title, text in (
+        ("It is found", f"Each day at {db.get_setting('search_time')} the website searches Google Jobs, Naukri posts and your company "
+                        "pages. Every new job gets an ID, such as AA-0012."),
+        ("It is checked", "The spam check looks for signs of a scam. The match score compares the job with your resume."),
+        ("It is prepared", "The best new matches get a tailored copy of your resume and drafted answers, up to your daily number."),
+        ("You review it", "In Applications, read each changed line. Put back your own wording with one press. Fill in blank answers."),
+        ("It is sent", "In Manual apply you apply on the site. In Semi apply the form is filled in and you press Submit. In Auto "
+                       "apply strong matches on Lever and Ashby are sent for you."),
+        ("It is followed", "The Tracker shows each job ID with its status and reminds you to follow up. Learn shows which skills "
+                           "your best matches ask for.")):
+    st.markdown(f"**{title}.** {text}")
+
+st.subheader("Common questions")
+for question, answer in (
+        ("Why is my match score low?", "Open “Why this score” on the job. Skills count 45%, the role 25%, experience 20% and place 10%. "
+                                       "It compares words with fixed rules, so it does not predict an interview."),
+        ("Can it apply on Naukri or LinkedIn for me?", "No. Their terms restrict automation, and your account could be blocked. "
+                                                       "It prepares everything, so applying there takes you a minute."),
+        ("A job shows only a short summary. What now?", "Open the job, copy its description, and paste it under “Add the full "
+                                                        "description” on that job. Then press Prepare application."),
+        ("How sure is the spam check?", "It looks for common signs, such as fees, bank details or WhatsApp contacts. It can miss a scam and can "
+                                        "be wrong. Never pay for a job. In India you can report fraud at cybercrime.gov.in or call 1930."),
+        ("Is it safe to use the tailored resume?", "Read every changed line first. The fact check removes most added claims, but not every "
+                                                   "small change in meaning."),
+        ("Where is my data?", "In the data folder on this computer. With Ollama nothing goes to an AI company. With Claude or ChatGPT, "
+                              "job texts and resume lines go to that company.")):
+    with st.expander(question):
+        st.write(answer)

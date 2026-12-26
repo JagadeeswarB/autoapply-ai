@@ -7,8 +7,9 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from services import db, paths
+from services import db, paths, questions
 
+PRESSED = "The website pressed Submit"
 CLOSED_FOR_EDITS = (db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN)
 
 
@@ -42,6 +43,7 @@ def for_job(job_id):
 def _cancel_approval(application, reason):
     if application.status == db.APPROVED or application.approved_fingerprint:
         application.status, application.approved_fingerprint, application.approved_at = db.DRAFT, "", None
+        application.approved_by = ""
         _event(application, f"Approval cancelled: {reason}")
 
 
@@ -51,6 +53,8 @@ def _open(s, application_id):
         raise ValueError("This application no longer exists.")
     if application.status in CLOSED_FOR_EDITS:
         raise ValueError("This application was already sent, so its resume and answers are kept as they were.")
+    if application.submit_state:
+        raise ValueError("Submit was pressed for this application. Say first whether it was sent.")
     return application
 
 
@@ -58,7 +62,7 @@ def prepare(job_id, answers, resume_file, report, origin="tailored"):
     """Create the application, or give an unsent one a new resume. Answers the user typed are kept."""
     with db.session() as s:
         application = s.scalar(select(db.Application).where(db.Application.job_id == job_id))
-        if application and application.status in CLOSED_FOR_EDITS:
+        if application and (application.status in CLOSED_FOR_EDITS or application.submit_state):
             raise ValueError("This application was already sent.")
         resume = db.Resume(job_id=job_id, file=resume_file, report=report, origin=origin)
         s.add(resume)
@@ -98,10 +102,50 @@ def save_answers(application_id, values):
                    for item, value in zip(application.answers, values)]
         if updated == application.answers:
             return False
+        changed = [new for new, old in zip(updated, application.answers) if new != old and not new.get("field")]
         application.answers = updated
         _cancel_approval(application, "an answer changed")
         _event(application, "Answers edited")
-        return True
+    for item in changed:
+        if item["answer"] and item["question"] != "Cover note" and item.get("source") == "you":
+            questions.save(item["question"], item["answer"], item["choices"])
+    return True
+
+
+def add_questions(application_id, asked):
+    """Add questions a form turned out to have. asked holds (question, choices)."""
+    with db.session() as s:
+        application = _open(s, application_id)
+        known = {item["question"].lower() for item in application.answers}
+        # A question the draft already had, but blank, becomes a required one.
+        names = {question.lower() for question, _ in asked}
+        answers = [{**item, "required": True} if item["question"].lower() in names else item for item in application.answers]
+        answers += [{"question": question, "answer": questions.find(question, choices), "required": True,
+                     "choices": list(choices), "source": "", "field": ""}
+                    for question, choices in asked if question.lower() not in known]
+        application.answers = answers
+        _cancel_approval(application, "the form asks something new")
+        _event(application, "The form asks: " + "; ".join(question[:100] for question, _ in asked))
+    for question, choices in asked:
+        questions.note(question, choices)
+
+
+def use_saved_answer(question):
+    """Put a newly saved answer into every unsent application that asks exactly this and has it blank."""
+    count = 0
+    with db.session() as s:
+        for application in s.scalars(select(db.Application).where(
+                db.Application.status.in_([db.DRAFT, db.APPROVED]), db.Application.submit_state == "")):
+            answers = [{**item, "answer": answer, "source": "saved"}
+                       if not item["answer"] and questions.key(item["question"]) == questions.key(question)
+                       and (answer := questions.find(item["question"], item["choices"])) else item
+                       for item in application.answers]
+            if answers != application.answers:
+                application.answers = answers
+                _cancel_approval(application, "a saved answer was filled in")
+                _event(application, f"Filled in from your saved answers: {question[:100]}")
+                count += 1
+    return count
 
 
 def approved_today(s):
@@ -109,7 +153,7 @@ def approved_today(s):
     return s.scalar(select(func.count()).select_from(db.Application).where(db.Application.approved_at >= start))
 
 
-def approve(application_id, seen_fingerprint):
+def approve(application_id, seen_fingerprint, by="you"):
     """Approve what the user was shown. seen_fingerprint proves that nothing changed in between."""
     limit = db.get_setting("daily_application_limit")
     with db.session() as s:
@@ -124,13 +168,65 @@ def approve(application_id, seen_fingerprint):
         if approved_today(s) >= limit:
             raise ValueError(f"You reached your limit of {limit} applications today. Change it in Settings.")
         application.status, application.approved_fingerprint = db.APPROVED, current
-        application.approved_at = datetime.now()
-        _event(application, f"You approved this application with {application.resume.file}")
+        application.approved_at, application.approved_by = datetime.now(), by
+        if by == "you":
+            application.hold = False
+        _event(application, f"{'You' if by == 'you' else 'Your Auto apply setting'} approved this application with "
+                            f"{application.resume.file}")
 
 
 def cancel_approval(application_id):
     with db.session() as s:
-        _cancel_approval(_open(s, application_id), "by you")
+        application = _open(s, application_id)
+        application.hold = True  # so that Auto apply does not approve it again
+        _cancel_approval(application, "by you")
+
+
+def set_hold(application_id, hold, reason=""):
+    with db.session() as s:
+        application = s.get(db.Application, application_id)
+        application.hold = hold
+        if reason:
+            _event(application, reason)
+
+
+# ---------- sending by the form filler ----------
+
+def start_submit(application_id):
+    """Record that Submit is about to be pressed. It works once, so nothing can be sent twice."""
+    with db.session() as s:
+        application = _open(s, application_id)
+        if not is_approved(application):
+            raise ValueError("This application is not approved in its present form.")
+        application.submit_state = "sending"
+        _event(application, PRESSED)
+
+
+def finish_submit(application_id, confirmed, note):
+    with db.session() as s:
+        s.get(db.Application, application_id).submit_state = "sent" if confirmed else "unknown"
+        _event(s.get(db.Application, application_id), note)
+    if confirmed:
+        set_status(application_id, db.APPLIED, note)
+
+
+def settle_submit(application_id, was_sent):
+    """The user checked an application whose sending could not be confirmed."""
+    with db.session() as s:
+        application = s.get(db.Application, application_id)
+        application.submit_state = "sent" if was_sent else ""
+        application.hold = True
+        _event(application, "You checked: it was " + ("sent" if was_sent else "not sent"))
+    if was_sent:
+        set_status(application_id, db.APPLIED, "Checked by you")
+
+
+def recover_submits():
+    """After a restart, a submit that was under way has an unknown result."""
+    with db.session() as s:
+        for application in s.scalars(select(db.Application).where(db.Application.submit_state == "sending")):
+            application.submit_state = "unknown"
+            _event(application, "The website stopped while sending. Check whether the application arrived.")
 
 
 def set_status(application_id, status, proof="", elsewhere=False, applied_on=None):
@@ -147,6 +243,7 @@ def set_status(application_id, status, proof="", elsewhere=False, applied_on=Non
             application.applied_on = applied_on or date.today()
             application.follow_up_on = application.applied_on + timedelta(days=db.get_setting("follow_up_days"))
         if status == db.DRAFT:
+            application.submit_state, application.hold = "", True
             application.approved_fingerprint, application.approved_at = "", None
             application.applied_on = application.follow_up_on = None
         if status in (db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN):

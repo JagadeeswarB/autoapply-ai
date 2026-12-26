@@ -1,55 +1,92 @@
 # AutoApply AI
 
-AutoApply AI is a job-search assistant that runs on your own computer. It finds jobs, shows how well each one matches your resume, and makes a tailored copy of your resume for the best matches and any job you choose. It also drafts your answers and keeps track of where you applied.
+AutoApply AI is a job-search assistant that runs on your own computer. It finds jobs, checks them for spam, scores them against your resume, makes a tailored resume for each one, and helps you apply and keep track.
 
-**You stay in control.** It never sends an application. You review and approve each one, then press Apply yourself.
+![Home page with the next step, progress and best matches](docs/images/home.png)
 
-Built with Python, Streamlit and Ollama.
+*All names, companies and jobs in the pictures are made up.*
 
 ## What it does
 
-- **Finds jobs** once a day through Google Jobs (SerpApi), and from the public career pages of companies that use Greenhouse, Lever or Ashby. You can also paste a job.
-- **Scores each job** with fixed rules and shows the reasons.
-- **Tailors your resume** with a local model (`qwen3:4b` in Ollama). A fact check rejects lines that add skills, numbers or claims you did not write. The master resume is never changed.
-- **Drafts answers** from your Profile only. Unknown answers stay blank.
-- **Records your approval** of one exact resume and set of answers. Any later edit cancels it.
-- **Fills in Lever and Ashby forms**, if you turn it on, and stops before Submit.
-- **Tracks applications** and follow-up dates, and makes a daily backup.
+- **Finds jobs** each day through Google Jobs, Naukri posts in Google, and the public career pages of companies on Greenhouse, Lever or Ashby. You can also paste a job from any site.
+- **Gives every job an ID**, such as `AA-0012`. Its tailored resume, answers and progress are kept under that ID.
+- **Checks for spam**, such as fees, bank details or a job without an interview, and shows the reasons.
+- **Tailors your resume** for the best matches, up to the daily number you choose. A fact check rejects lines that add skills, numbers or claims you did not write. Your own resume file is never changed.
+- **Suggests what to learn** from the skills that suitable jobs ask for and your resume lacks. It never adds them to your resume.
+- **Asks once** when a form has a new question, then remembers your answer.
+- **Lets you choose the AI**: Ollama on your computer (free and private), or your own Claude or ChatGPT API key.
+- **Has nine agents**, one for each task. You can pause them on the website or control them from another AI app through [MCP](docs/SETUP.md#control-the-agents-through-mcp).
 
-## Quick start
+## Three ways to apply
 
-You need Windows, Conda, [Ollama](https://ollama.com), a [SerpApi](https://serpapi.com) key and Microsoft Edge (for form filling only).
+| Mode | What happens |
+|---|---|
+| **Manual apply** (default) | The website prepares everything. You apply on the job's site |
+| **Semi apply** | After you approve, it fills in Lever and Ashby forms in a window. You check and press Submit |
+| **Auto apply** | It also approves and submits strong matches on Lever and Ashby, up to your daily number |
+
+Auto apply sends applications in your name without you reading them first, so you must turn it on yourself. It waits 30 minutes before each one. It leaves an application to you if there is a spam warning, a blank required answer, a consent box, a login or a CAPTCHA.
+
+LinkedIn, Naukri, Indeed and Greenhouse restrict automation in their terms. For those, everything is prepared and you apply yourself. The website never asks for your password on any job site.
+
+## Start it
+
+You need [Python](https://www.python.org/downloads/) 3.10 or newer and [Git](https://git-scm.com/downloads).
 
 ```powershell
-conda create -n Codes python=3.10
-conda activate Codes
-pip install -r requirements.txt
-ollama pull qwen3:4b
-copy .env.example .env
+git clone https://github.com/JagadeeswarB/autoapply-ai.git
+cd autoapply-ai
+python start.py
 ```
 
-1. Put your key in `.env`.
-2. Save your resume as `data\default_resume\master_resume.docx` or `.pdf`.
-3. Double-click `Start AutoApply.bat` and choose a password at http://localhost:8501.
+The first start installs the packages, creates the database and opens http://localhost:8501. It takes a few minutes. After that, use the same command, or double-click `Start AutoApply.bat` on Windows.
 
-[Setup](docs/SETUP.md) has the details, including what to do if Conda is in another folder.
+The website then asks for five things: your AI model, your resume, your details, the jobs you want, and how to apply. To use Ollama, [install it](https://ollama.com/download) and run `ollama pull qwen3:4b` first. The daily Google and Naukri search needs a [SerpApi](https://serpapi.com) key.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Find jobs] --> B[Check for spam]
+  B --> C[Score the match]
+  C --> D[Tailor the resume]
+  D --> E[Check the facts]
+  E --> F[Draft the answers]
+  F --> G{Apply}
+  G -->|Manual or Semi| H[You review and submit]
+  G -->|Auto| I[Sent on Lever or Ashby]
+  H --> J[Track and follow up]
+  I --> J
+  C --> K[Suggest what to learn]
+```
+
+It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Architecture](docs/ARCHITECTURE.md) explains the parts.
+
+| Jobs | A tailored resume to review |
+|---|---|
+| ![Job list with IDs, match scores and skills](docs/images/jobs.png) | ![Changed resume lines beside the originals](docs/images/applications.png) |
+
+| What to learn next | On a phone |
+|---|---|
+| ![Study plan for a missing skill](docs/images/learn.png) | <img src="docs/images/phone.png" alt="Job list on a phone in dark mode" width="260"> |
 
 ## Documentation
 
-| Document | What it covers |
-|---|---|
-| [GUIDE.md](GUIDE.md) | Daily use, iPhone access, and what each job site allows |
-| [docs/SETUP.md](docs/SETUP.md) | Installation, settings, tests and common problems |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the parts work together, the data, and the safety rules |
+- [Guide](GUIDE.md): daily use, what each job site allows, and iPhone access
+- [Setup](docs/SETUP.md): requirements, keys, MCP, tests and common problems
+- [Architecture](docs/ARCHITECTURE.md): the agents, data and safety rules
 
-## Current limits
+## What has not been tested
 
-- LinkedIn, Naukri, Indeed and Workday cannot be connected or auto-applied. The website prepares the application and you apply there.
-- Form filling was tested on a made-up form only. On real sites, only the field labels were read.
-- iPhone access through Tailscale has not been tested.
-- Submitting after approval and reading job-alert emails are not built.
-- The website runs on Windows only.
+- Submitting on a real company's form. Semi and Auto apply were tested on made-up forms.
+- Claude and ChatGPT with a real key. They were tested against a pretend server. Ollama was tested for real.
+- macOS and Linux. The code is written for them, but it was only run on Windows 11.
+- iPhone access through Tailscale.
 
 ## Privacy
 
-Your resume, jobs database, generated resumes, password hash and API key stay on your computer. `.gitignore` keeps `.env`, `data/` and `generated_resumes/` out of this repository. Searches send only the job titles and location to SerpApi.
+Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi. With Claude or ChatGPT, job texts and resume lines go to that company. With Ollama they do not leave your computer. In Semi and Auto apply, your resume and answers go to the job site whose form is filled in.
+
+## License
+
+[MIT](LICENSE). One package it uses, PyMuPDF, has its own license (AGPL or commercial), which matters if you distribute a product that includes it.

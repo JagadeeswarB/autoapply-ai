@@ -1,7 +1,8 @@
 """Score a job against the resume and profile with fixed rules. No model is involved."""
 import re
+from functools import lru_cache
 
-from services.resume_validator import has_term
+from services.resume_validator import has_term, stems
 
 SKILLS = """Python;SQL;C++;Java;Scala;JavaScript;TypeScript;C#;MATLAB;SAS;SPSS;Machine Learning;Deep Learning;
 Natural Language Processing;Computer Vision;Generative AI;Large Language Models;RAG;Prompt Engineering;Fine-tuning;
@@ -12,7 +13,10 @@ Causal Inference;Reinforcement Learning;Clustering;Regression;Classification;Fea
 Exploratory Data Analysis;Data Visualization;Tableau;Power BI;Looker;Excel;AWS;Azure;GCP;SageMaker;Vertex AI;
 Databricks;Snowflake;BigQuery;Redshift;Spark;PySpark;Hadoop;Hive;Kafka;Airflow;dbt;ETL;Data Engineering;Docker;
 Kubernetes;CI/CD;Git;GitHub;MLOps;MLflow;Kubeflow;Model Deployment;Flask;FastAPI;Django;REST API;PostgreSQL;MySQL;
-MongoDB;Redis;Elasticsearch;Linux;Ollama;CUDA""".replace("\n", "").split(";")
+MongoDB;Redis;Elasticsearch;Linux;Ollama;CUDA;React;Angular;Vue.js;Next.js;Node.js;Express.js;HTML;CSS;Tailwind;
+GraphQL;Spring Boot;Hibernate;Microservices;Golang;Rust;Kotlin;Swift;Flutter;React Native;Android;iOS;PHP;Laravel;Ruby;
+.NET;Terraform;Ansible;Jenkins;Selenium;Playwright;Cypress;JUnit;Postman;JIRA;Agile;Scrum;Figma;Salesforce;SAP;
+Tally;GST;Accounts Payable;Financial Modelling;SEO;Google Analytics;Google Ads;Content Writing;AutoCAD;SolidWorks""".replace("\n", "").split(";")
 
 TITLE_POINTS = [
     (100, r"data scien|machine learning|\bml\b|\bnlp\b|computer vision|applied scien|gen ?ai|generative ai|\bllm"),
@@ -27,10 +31,39 @@ INDIA = re.compile(r"india|chennai|bengaluru|bangalore|hyderabad|pune|mumbai|gur
                    r"tamil nadu|karnataka|telangana|maharashtra|kochi|coimbatore|kolkata|ahmedabad", re.I)
 
 
-def is_relevant(title, location):
-    """Whether a company page's job is worth saving: a matching role, in India or remote within India."""
-    return bool(INDIA.search(location or "") and any(re.search(rule, title, re.I) for _, rule in TITLE_POINTS)
-                and not OTHER_WORK.search(title))
+DATA_ROLES = ["Data Scientist"]
+LEVELS = {"senior", "junior", "lead", "staff", "principal", "associate", "sr", "jr", "i", "ii", "iii", "the", "of", "and"}
+
+
+def title_points(title, roles):
+    """How close a job title is to the roles the user looks for, from 20 to 100."""
+    best = 20
+    if any(re.search(rule, role, re.I) for role in roles for points, rule in TITLE_POINTS if points >= 80):
+        # Data and AI roles have many names, so they get their own rules.
+        best = next((points for points, rule in TITLE_POINTS if re.search(rule, title, re.I)), 20)
+    have = stems(title)
+    for role in roles:
+        wanted = stems(" ".join(word for word in role.lower().split() if word not in LEVELS))
+        if wanted:
+            share = len(wanted & have) / len(wanted)
+            best = max(best, 100 if share == 1 else 60 if share >= 0.5 else 20)
+    if OTHER_WORK.search(title) and not any(OTHER_WORK.search(role) for role in roles):
+        best = min(best, 30)
+    return best
+
+
+def in_country(location, place):
+    """Whether a job is in the country at the end of a search location such as "Chennai, Tamil Nadu, India"."""
+    parts = [part.strip().lower() for part in (place or "India").split(",") if part.strip()]
+    if parts[-1] == "india":
+        return bool(INDIA.search(location or ""))
+    short = {"united states": ["usa", "u.s."], "united kingdom": ["uk", "england"]}.get(parts[-1], [])
+    return any(re.search(rf"(?<![a-z]){re.escape(name)}(?![a-z])", (location or "").lower()) for name in parts + short)
+
+
+def is_relevant(title, location, roles=DATA_ROLES, place="India"):
+    """Whether a company page's job is worth saving: a matching role in the user's country."""
+    return in_country(location, place) and title_points(title, roles) >= 50
 
 
 def required_years(text):
@@ -46,17 +79,27 @@ def required_years(text):
     return None
 
 
-def score_job(title, location, description, resume_text, years=4.0, home="Chennai"):
+@lru_cache(maxsize=4000)
+def skills_in(text):
+    """The known skills a text names. Cached, because pages ask for the same jobs again and again."""
+    return tuple(skill for skill in SKILLS if has_term(text, skill))
+
+
+def missing_skills(description, resume_text):
+    """Skills a job names that the resume does not."""
+    have = skills_in(resume_text)
+    return [skill for skill in skills_in(description) if skill not in have] if resume_text else []
+
+
+def score_job(title, location, description, resume_text, years=4.0, home="Chennai", roles=DATA_ROLES, place="India"):
     """Return (score 0-100, reasons). A part the job does not state counts as average, so a vague job never wins."""
     parts, reasons = [], []
 
-    title_score = next((points for points, rule in TITLE_POINTS if re.search(rule, title, re.I)), 20)
-    if OTHER_WORK.search(title):
-        title_score = min(title_score, 30)
+    title_score = title_points(title, roles)
     parts.append((25, title_score))
     reasons.append(f"Role: {'close match' if title_score >= 80 else 'partial match' if title_score >= 50 else 'different kind of role'}")
 
-    asked = [skill for skill in SKILLS if has_term(description, skill)]
+    asked = skills_in(description)
     if len(asked) >= 3 and resume_text:
         have = [skill for skill in asked if has_term(resume_text, skill)]
         missing = [skill for skill in asked if skill not in have]
@@ -79,10 +122,10 @@ def score_job(title, location, description, resume_text, years=4.0, home="Chenna
         parts.append((20, UNKNOWN))
         reasons.append("Experience: not stated")
 
-    place = (location or "").lower()
-    if place:
-        points = 100 if home.lower() in place else 85 if re.search(r"remote|anywhere", place) else \
-            55 if INDIA.search(place) else 10
+    place_text = (location or "").lower()
+    if place_text:
+        points = 100 if home and home.lower() in place_text else 85 if re.search(r"remote|anywhere", place_text) else \
+            55 if in_country(location, place) else 10
         parts.append((10, points))
         reasons.append(f"Location: {location}")
     total = sum(weight for weight, _ in parts)

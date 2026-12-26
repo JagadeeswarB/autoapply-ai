@@ -1,5 +1,6 @@
 """Python checks on text the model wrote. Nothing here trusts the model."""
 import re
+from functools import lru_cache
 
 ALIASES = [
     {"machine learning", "ml"}, {"natural language processing", "nlp"}, {"artificial intelligence", "ai"},
@@ -44,12 +45,18 @@ def stems(text):
 
 def has_term(text, term):
     """Whether text names a skill, by whole words and common short forms."""
-    names = {term.lower().strip()}
+    pattern = _term_pattern(term.lower().strip())
+    return bool(pattern and pattern.search(text.lower()))
+
+
+@lru_cache(maxsize=2000)
+def _term_pattern(term):
+    names = {term}
     for group in ALIASES:
         if names & group:
             names |= group
-    return any(re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9+#])", text.lower())
-               for name in names if name)
+    names = sorted(re.escape(name) for name in names if name)
+    return re.compile(rf"(?<![a-z0-9])(?:{'|'.join(names)})(?![a-z0-9+#])") if names else None
 
 
 def numbers(text):

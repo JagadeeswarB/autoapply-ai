@@ -1,9 +1,10 @@
-"""The AutoApply AI website. Start it with "Start AutoApply.bat", or: python launcher.py
+"""The AutoApply AI website. Start it with: python start.py
 
 Nothing behind the login is served without a valid session, including files and the live connection.
 """
 import html
 import os
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import streamlit as st
@@ -19,17 +20,17 @@ OPEN_PATHS = {"/login", "/setup", "/logout", "/_stcore/health"}
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoApply AI</title><style>
-:root{color-scheme:light dark;--bg:#f4f6fa;--card:#fff;--text:#16202e;--soft:#5b6878;--line:#d5dce6;--main:#2563eb}
-@media(prefers-color-scheme:dark){:root{--bg:#0e131b;--card:#171e29;--text:#eef2f8;--soft:#9aa8ba;--line:#2c3747}}
+:root{color-scheme:light dark;--bg:#f4f7f6;--card:#fff;--text:#12211e;--soft:#55686a;--line:#d3dfdc;--main:#0f766e}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1514;--card:#15201e;--text:#ecf5f3;--soft:#9db3ae;--line:#2a3b38}}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);
 color:var(--text);font:16px/1.5 system-ui,"Segoe UI",sans-serif;padding:20px}
 main{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:32px}
-h1{font-size:24px;margin:0 0 4px}p{color:var(--soft);margin:0 0 20px}label{display:block;font-weight:600;margin:14px 0 6px}
+svg{display:block;width:44px;height:44px;margin-bottom:16px}h1{font-size:24px;margin:0 0 4px}p{color:var(--soft);margin:0 0 20px}label{display:block;font-weight:600;margin:14px 0 6px}
 input{width:100%;padding:11px 12px;font:inherit;border:1px solid var(--line);border-radius:8px;background:transparent;
 color:inherit}button{width:100%;margin-top:22px;padding:12px;font:inherit;font-weight:600;color:#fff;
 background:var(--main);border:0;border-radius:8px;cursor:pointer}input:focus-visible,button:focus-visible{
-outline:3px solid #7aa2ff;outline-offset:2px}.error{color:#c62828;font-weight:600}
-@media(prefers-color-scheme:dark){.error{color:#ff9a90}}</style></head><body><main><h1>AutoApply AI</h1>[body]</main></body></html>"""
+outline:3px solid #5fd0bd;outline-offset:2px}.error{color:#c62828;font-weight:600}
+@media(prefers-color-scheme:dark){.error{color:#ff9a90}}</style></head><body><main>[mark]<h1>AutoApply AI</h1>[body]</main></body></html>"""
 LOGIN = """<p>Sign in to your job dashboard.</p>[message]<form method="post" action="/login">
 <label for="password">Password</label><input id="password" name="password" type="password"
 autocomplete="current-password" required autofocus><button>Sign in</button></form>"""
@@ -39,6 +40,9 @@ SETUP = """<p>Welcome. Choose the password for this website. It is stored only o
 <label for="again">Repeat the password</label>
 <input id="again" name="again" type="password" autocomplete="new-password" minlength="10" required>
 <button>Create password</button></form>"""
+
+
+PAGE = PAGE.replace("[mark]", (Path(__file__).parent / "website" / "mark.svg").read_text(encoding="utf-8"))
 
 
 def _page(body, error="", status=200):

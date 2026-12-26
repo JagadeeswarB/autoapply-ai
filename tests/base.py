@@ -13,9 +13,13 @@ class TempHome(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name) / "Codes"
         for name, place in (("RESUME_DIR", "data/default_resume"), ("JOBS_DIR", "data/jobs"),
-                            ("OUTPUT_DIR", "generated_resumes")):
-            (self.root / place).mkdir(parents=True)
+                            ("OUTPUT_DIR", "generated_resumes"), ("ROOT", ".")):
+            (self.root / place).mkdir(parents=True, exist_ok=True)
             patcher = patch.object(paths, name, self.root / place)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.addCleanup(db.close)
+        # A key set on the developer's computer must never be used by a test.
+        keys = patch.dict("os.environ", SERPAPI_KEY="", ANTHROPIC_API_KEY="", OPENAI_API_KEY="")
+        keys.start()
+        self.addCleanup(keys.stop)

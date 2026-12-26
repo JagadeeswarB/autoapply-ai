@@ -3,59 +3,119 @@ from datetime import date, datetime, timedelta
 import streamlit as st
 from sqlalchemy import func, select
 
-from services import applications, db, paths
+from agents import boards
+from services import applications, db, keys, learning, profile, questions, setup
 from website import common
 
-st.title("Home")
-common.show_live_tasks()
-
 with db.session() as s:
-    new_jobs = list(s.scalars(select(db.Job).where(
-        db.Job.state == "new", db.Job.closed.is_(False), db.Job.first_seen >= datetime.now() - timedelta(days=3),
-        db.Job.id.not_in(select(db.Application.job_id))).order_by(db.Job.score.desc()).limit(5)))
-    waiting = list(s.scalars(select(db.Application).where(db.Application.status == db.DRAFT)
-                             .order_by(db.Application.created.desc())))
-    ready = list(s.scalars(select(db.Application).where(db.Application.status == db.APPROVED)))
-    due = list(s.scalars(select(db.Application).where(
-        db.Application.status == db.APPLIED, db.Application.follow_up_on <= date.today())))
-    counts = dict(s.execute(select(db.Application.status, func.count()).group_by(db.Application.status)).all())
+    new_jobs = [job for job in s.scalars(select(db.Job).where(
+        db.Job.state == "new", db.Job.score >= 50, db.Job.closed.is_(False), db.Job.first_seen >= datetime.now() - timedelta(days=7),
+        db.Job.id.not_in(select(db.Application.job_id))).order_by(db.Job.score.desc()).limit(40)) if not job.suspicious][:4]
+    everything = list(s.scalars(select(db.Application).order_by(db.Application.created.desc())))
     open_jobs = s.scalar(select(func.count()).select_from(db.Job).where(
         db.Job.state != "hidden", db.Job.closed.is_(False)))
+    flagged = s.scalar(select(func.count()).select_from(db.Job).where(
+        db.Job.spam_level != "ok", db.Job.spam_cleared.is_(False), db.Job.state != "hidden", db.Job.closed.is_(False)))
 
-if not paths.get_master_file():
-    st.warning("Add your master resume on the Profile page. Jobs cannot be matched or prepared without it.")
+    companies = s.scalar(select(func.count()).select_from(db.Source).where(
+        db.Source.enabled, db.Source.kind.in_(boards.NAMES)))
+can_search = companies or keys.get(keys.SERPAPI)
 
-for column, (label, value) in zip(st.columns(4), [
-        ("Open jobs", open_jobs), ("Waiting for your review", len(waiting)),
-        ("Applied", sum(counts.get(name, 0) for name in (db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED))),
-        ("Interviews", counts.get(db.INTERVIEW, 0))]):
-    column.metric(label, value, border=True)
+unclear = [item for item in everything if item.submit_state == "unknown"]
+drafts = [item for item in everything if item.status == db.DRAFT and not item.submit_state]
+ready = [item for item in everything if item.status == db.APPROVED and not item.submit_state]
+due = [item for item in everything if item.status == db.APPLIED and item.follow_up_on and item.follow_up_on <= date.today()]
+asked, blank = questions.unanswered(), setup.blank_details()
+count = lambda *names: sum(item.status in names for item in everything)
+
+hour = datetime.now().hour
+name = ((profile.load() or {}).get("full_name") or "").split()
+hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
+common.head(f"{hello}, {name[0].title()}" if name else hello, "Here is where your job search stands today.")
+common.show_live_tasks()
 
 
-def application_rows(rows, button):
-    for application in rows:
-        with st.container(border=True, horizontal=True, vertical_alignment="center"):
-            st.markdown(f"**{common.plain(application.job.title)}**  \n{common.plain(application.job.company)}")
-            if st.button(button, key=f"open{application.id}"):
-                common.open_application(application.id)
+def number(rows, one, many):
+    return f"{len(rows)} {one if len(rows) == 1 else many}"
 
 
-if waiting:
-    st.subheader("Waiting for your review")
-    application_rows(waiting[:6], "Review")
-if ready:
-    st.subheader("Approved, not sent yet")
-    application_rows(ready, "Continue")
-if due:
-    st.subheader("Follow-ups due")
-    application_rows(due, "Open")
+# The single most useful thing to do now, in order of urgency.
+if unclear:
+    now = ("Check one application", f"Submit was pressed for {unclear[0].job.title}, but the site did not confirm it.",
+           "Check it", lambda: common.open_application(unclear[0].id))
+elif asked:
+    now = (f"Answer {number(asked, 'new question', 'new questions')}",
+           "Job forms asked something your Profile does not cover. You answer once, and it is remembered.",
+           "Answer", lambda: st.switch_page("questions_page.py"))
+elif ready:
+    now = (f"Send {number(ready, 'approved application', 'approved applications')}",
+           f"{ready[0].job.title} at {ready[0].job.company} is approved and ready to go.", "Continue",
+           lambda: common.open_application(ready[0].id))
+elif drafts:
+    now = (f"Review {number(drafts, 'application', 'applications')}",
+           "Read the changed resume lines, check the answers, then approve.", "Start reviewing",
+           lambda: common.open_application(drafts[0].id))
+elif due:
+    now = (f"Follow up on {number(due, 'application', 'applications')}",
+           f"It has been a while since you applied to {due[0].job.company}.", "Open Tracker",
+           lambda: st.switch_page("tracker.py"))
+elif new_jobs:
+    now = ("Look at your best new match", f"{new_jobs[0].title} at {new_jobs[0].company}", "See jobs",
+           lambda: st.switch_page("jobs.py"))
+elif not can_search:
+    now = ("Connect a place to find jobs", "Add a SerpApi key in Settings for the daily Google and Naukri search, or connect a "
+           "company's career page.", "Open Portals", lambda: st.switch_page("connections.py"))
+else:
+    now = ("You are up to date", f"The next search runs at {db.get_setting('search_time')}. You can also add a job yourself.",
+           "Add a job", lambda: st.switch_page("jobs.py"))
+with st.container(key="next", border=True, horizontal=True, vertical_alignment="center",
+                  horizontal_alignment="distribute"):
+    st.markdown(f"### {common.plain(now[0])}\n{common.plain(now[1])}")
+    if st.button(now[2], key="do_next"):
+        now[3]()
 
-st.subheader("Best new matches")
-if not new_jobs:
-    st.info("No new matches yet. The daily search runs at " + db.get_setting("search_time") + ".")
-for job in new_jobs:
-    with st.container(border=True, horizontal=True, vertical_alignment="center"):
-        st.markdown(f"**{common.plain(job.title)}**  \n{common.plain(job.company)} · {common.plain(job.location or 'Location not stated')}")
-        common.score_badge(job.score)
-if new_jobs:
-    st.page_link("jobs.py", label="See all jobs", icon=":material/arrow_forward:")
+common.flow([("Open jobs", open_jobs), ("To review", len(drafts)), ("Approved", len(ready)),
+             ("Applied", count(db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED)),
+             ("Interviews", count(db.INTERVIEW)), ("Offers", count(db.OFFER))])
+
+left, right = st.columns([3, 2], gap="medium")
+with left:
+    st.subheader("Best new matches")
+    if not new_jobs:
+        st.info("No new matches yet. New ones appear after the daily search.")
+    for job in new_jobs:
+        with st.container(border=True, key=f"card_job{job.id}"):
+            st.html(common.job_html(job))
+    if new_jobs:
+        st.page_link("jobs.py", label="See all jobs", icon=":material/arrow_forward:")
+
+with right:
+    goal, done = db.get_setting("daily_jobs"), common.applied_today()
+    st.subheader("Today")
+    with st.container(border=True, key="card_today"):
+        st.markdown(f"**{done} of {goal}** applied")
+        common.bar(done, goal)
+        st.caption(common.MODES[db.get_setting("apply_mode")][0] + " is on. " +
+                   ("Strong matches are sent for you." if db.get_setting("apply_mode") == db.AUTO else
+                    "Nothing is sent without you."))
+        st.page_link("settings.py", label="Change the number or the mode", icon=":material/tune:")
+    if flagged:
+        with st.container(border=True, key="card_spam"):
+            st.markdown(f"**{flagged} suspicious {'post' if flagged == 1 else 'posts'}**")
+            st.caption("The spam check found warning signs. They are never prepared by themselves.")
+            if st.button("See why"):
+                st.session_state["jobs_view"] = "Suspicious"
+                st.switch_page("jobs.py")
+    gaps = learning.suggestions(5)
+    if gaps:
+        with st.container(border=True, key="card_learn"):
+            st.markdown("**Worth learning next**")
+            st.caption("Suitable jobs that ask for each skill")
+            for skill, jobs, _ in gaps:
+                st.markdown(f"**{jobs}**  {common.plain(skill)}")
+            st.page_link("learn.py", label="See how to learn them", icon=":material/school:")
+    if blank:
+        with st.container(border=True, key="card_blank"):
+            st.markdown("**Complete your Profile**")
+            st.caption("Still blank: " + ", ".join(blank) + ". Forms often ask for these.")
+            st.page_link("candidate.py", label="Fill them in", icon=":material/person:")

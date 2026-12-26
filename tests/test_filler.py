@@ -9,7 +9,7 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 
 from agents import filler
-from services import applications, db, job_store, paths
+from services import applications, boards_rules, db, job_store, paths
 from tests.base import TempHome
 
 FORM = """<form onsubmit="window.sent=true;return false">
@@ -45,19 +45,19 @@ class FillerTests(unittest.TestCase):
             captcha = filler.blocked_by(page)
             browser.close()
         self.assertEqual(values[1:], ["Sample Person", "a@b.c", "90000 00000", "https://www.linkedin.com/in/x", "", "", ""])
-        self.assertTrue(values[0].endswith("resume.docx"))
-        self.assertEqual(len(done), 5)
-        self.assertEqual(left, ["Expected salary", "Do you need a visa?"])
+        self.assertTrue(values[0].endswith("Sample_Person_Resume.docx"))  # no job ID for the employer to see
+        self.assertEqual(len(done), 6)  # the resume counts twice, once by its label
+        self.assertEqual([label for label, _ in left], ["Expected salary", "Do you need a visa?"])
         self.assertIsNone(sent)
         self.assertIn("login", blocked)
         self.assertIn("CAPTCHA", captcha)
 
     def test_only_real_lever_and_ashby_addresses(self):
-        self.assertEqual(filler.form_address("lever", "https://jobs.lever.co/a/1"), "https://jobs.lever.co/a/1/apply")
-        self.assertEqual(filler.form_address("ashby", "https://jobs.ashbyhq.com/a/1/application"),
+        self.assertEqual(boards_rules.form_address("lever", "https://jobs.lever.co/a/1"), "https://jobs.lever.co/a/1/apply")
+        self.assertEqual(boards_rules.form_address("ashby", "https://jobs.ashbyhq.com/a/1/application"),
                          "https://jobs.ashbyhq.com/a/1/application")
         for url in ("https://jobs.lever.co.evil.com/a", "http://jobs.lever.co/a", "https://linkedin.com/jobs"):
-            self.assertIsNone(filler.form_address("lever", url))
+            self.assertIsNone(boards_rules.form_address("lever", url))
 
 
 class WholeRunTests(TempHome):
@@ -96,8 +96,8 @@ class WholeRunTests(TempHome):
 
         def run():
             address = f"http://127.0.0.1:{site.server_port}/apply"
-            with patch.object(filler, "form_address", return_value=address), \
-                    patch.dict(filler.HOSTS, lever="127.0.0.1"):
+            with patch.object(boards_rules, "form_address", return_value=address), \
+                    patch.dict(boards_rules.HOSTS, lever="127.0.0.1"):
                 return filler.fill(number, lambda text: None, headless=True, keep_open=1)
 
         with self.assertRaisesRegex(ValueError, "not approved"):
@@ -108,7 +108,12 @@ class WholeRunTests(TempHome):
         with self.assertRaisesRegex(ValueError, "turned off"):
             run()
         with db.session() as s:
-            s.get(db.Source, source_id).mode = "fill"
+            s.get(db.Source, source_id).mode = "manual"
+        db.set_setting("apply_mode", db.SEMI)
+        with self.assertRaisesRegex(ValueError, "by hand"):
+            run()
+        with db.session() as s:
+            s.get(db.Source, source_id).mode = "prepare"
         self.assertIn("mark the application", run())
         with db.session() as s:
             application = s.get(db.Application, number)

@@ -1,11 +1,13 @@
+from datetime import timedelta
+
 import streamlit as st
 from sqlalchemy import select
 
-from agents import filler, preparer, tailor
-from services import applications, db
+from agents import tailor
+from services import applications, autopilot, boards_rules, db, learning, paths
 from website import common
 
-st.title("Applications")
+common.head("Applications", "Review the resume made for each job, check the answers, approve, and apply.")
 common.show_live_tasks()
 
 with db.session() as s:
@@ -18,7 +20,7 @@ if not rows:
     st.stop()
 
 ids = [item.id for item in rows]
-names = {item.id: f"{item.job.title} at {item.job.company} ({item.status})" for item in rows}
+names = {item.id: f"{item.job.code}  {item.job.title} at {item.job.company} ({item.status})" for item in rows}
 chosen = st.session_state.get("application_id")
 picked = st.selectbox("Application", ids, index=ids.index(chosen) if chosen in ids else 0, format_func=names.get)
 st.session_state["application_id"] = picked
@@ -27,6 +29,8 @@ with db.session() as s:
     application = s.get(db.Application, picked)
     events = [(event.at, event.text) for event in application.events]
     sources = {source.id: source for source in s.scalars(select(db.Source))}
+    waiting_for = autopilot.blockers(s, application)
+mode = db.get_setting("apply_mode")
 job, resume = application.job, application.resume
 report = resume.report if resume else {}
 sent = application.status in applications.CLOSED_FOR_EDITS
@@ -47,14 +51,30 @@ def attempt(action, message):
     st.rerun()
 
 
-st.subheader(common.plain(f"{job.title}, {job.company}"))
-with st.container(horizontal=True):
-    st.badge(application.status, color=common.STATUS_COLOURS[application.status])
-    common.score_badge(job.score)
-    if job.closed:
-        st.badge("Closed on the company's page", color="red")
+with st.container(border=True, key="card_job"):
+    st.html(common.job_html(job, common.spam_html(job)))
+    with st.container(horizontal=True):
+        st.badge(application.status, color=common.STATUS_COLOURS[application.status])
+        if job.closed:
+            st.badge("Closed on the company's page", color="red")
+    position = 4 if sent else 2 if approved else 0
+    common.steps(["Review the resume", "Check the answers", "Apply", "Record it"], position)
 if application.status == db.APPROVED and not approved:
     st.error("The resume file changed after you approved it, so the approval no longer counts. Review it again.")
+
+if application.submit_state == "unknown":
+    with st.container(border=True, key="card_unknown"):
+        st.markdown("**Was this one sent?** The website pressed Submit, but the site did not confirm it. Look for a "
+                    "confirmation email, or open the job. It is never submitted a second time by itself.")
+        picture = paths.JOBS_DIR.parent / "proof" / f"{job.code}.png"
+        if picture.exists():
+            with st.expander("What the page showed"):
+                st.image(picture.read_bytes())
+        with st.container(horizontal=True):
+            if st.button("Yes, it was sent", type="primary"):
+                attempt(lambda: applications.settle_submit(picked, True), "Moved to Applied")
+            if st.button("No, it was not sent"):
+                attempt(lambda: applications.settle_submit(picked, False), "You can apply yourself now")
 
 review, answers_tab, job_tab, history = st.tabs(["Resume", "Answers", "Job", "History"])
 
@@ -66,16 +86,18 @@ with review:
             st.error(problem)
         if report.get("uploaded"):
             st.info("This is the version you uploaded. Your own edits were not fact-checked.")
-        for reason in job.score_reasons:
-            if reason.startswith("Not in your resume"):
-                st.write(f"**{common.plain(reason)}**. These were not added, because you did not write them.")
+        missing = learning.missing_for(job)
+        if missing:
+            st.html(common.chips((), missing[:10]))
+            st.caption("This job asks for these, and your resume does not show them. They were not added. "
+                       "The Learn page shows where to start.")
         for note in report.get("notes", []):
             st.caption(common.plain(note))
         accepted = [(index, item) for index, item in enumerate(report.get("changes", [])) if item["accepted"]]
         refused = [item for item in report.get("changes", []) if not item["accepted"]]
         st.markdown(f"#### Changes to read ({len(accepted)})")
         for index, change in accepted:
-            with st.container(border=True):
+            with st.container(border=True, key=f"card_change{index}"):
                 st.caption(change["section"].capitalize())
                 before, after = st.columns(2)
                 before.caption("Your original")
@@ -112,8 +134,8 @@ with answers_tab:
     if not application.answers:
         st.info("No answers were prepared for this application.")
     else:
-        st.caption("Drafted from your Profile. Blank ones are for you, because nothing is guessed. "
-                   "A change cancels an earlier approval.")
+        st.caption("Drafted from your Profile and saved answers. Blank ones are for you, because nothing is guessed. "
+                   "A new answer is remembered for other forms. A change cancels an earlier approval.")
         with st.form("answers", border=False):
             values = []
             for index, item in enumerate(application.answers):
@@ -145,42 +167,69 @@ st.divider()
 if sent:
     st.success(f"Applied on {application.applied_on:%d %b %Y}. Follow it in the Tracker."
                if application.applied_on else "This application is closed.")
-elif not approved:
-    st.markdown("#### Step 1: approve")
-    blank = [item["question"] for item in application.answers if item["required"] and not item["answer"]]
-    if blank:
-        st.warning("Required and still blank: " + common.plain("; ".join(blank)))
-    st.caption("Approving covers this exact resume and these exact answers. It does not send anything by itself.")
-    if st.button("Approve this application", type="primary", disabled=not stamp or bool(report.get("problems"))):
-        attempt(lambda: applications.approve(picked, stamp), "Approved")
+elif application.submit_state:
+    st.caption("Answer the question above first.")
 else:
-    st.markdown("#### Step 2: apply")
-    form_link = next((link for link in job.links if link.kind in filler.HOSTS and link.source_id in sources
-                      and sources[link.source_id].mode == "fill"), None)
-    if fill_task:
-        st.info(common.plain(fill_task.progress))
-    elif form_link:
-        st.write("The form opens in a window on the computer and gets filled in. Attaching your resume there already "
-                 "sends the file to that site. You check everything and press Submit yourself.")
-        if st.button("Fill in the form", type="primary"):
-            db.add_task("fill", application_id=picked)
-            common.flash("The form window will open on the computer")
-            st.rerun()
-    st.write("Open the job, attach the downloaded resume, copy your answers, and press Apply there.")
-    with st.container(horizontal=True):
-        for link in job.links[:6]:
-            st.link_button(f"{link.label} ↗", link.url)
-        if not job.links:
-            st.caption("No link was saved for this job. Search for it by title and company.")
-    with st.expander("Copy your answers"):
-        for item in application.answers:
-            if item["answer"]:
-                st.caption(common.plain(item["question"]))
-                st.code(item["answer"], language=None, wrap_lines=True)
-    st.markdown("#### Step 3: record it")
-    proof = st.text_input("Confirmation number or link (optional)")
-    with st.container(horizontal=True):
-        if st.button("I have applied", type="primary"):
-            attempt(lambda: applications.set_status(picked, db.APPLIED, proof), "Moved to Applied")
-        if st.button("Cancel my approval"):
-            attempt(lambda: applications.cancel_approval(picked), "Approval cancelled")
+    form_link = boards_rules.form_link(job)
+    by_hand = bool(form_link and form_link.source_id in sources and sources[form_link.source_id].mode == "manual")
+    can_fill = form_link and not by_hand and mode != db.MANUAL
+    if mode == db.AUTO and not waiting_for:
+        due = application.updated + timedelta(minutes=autopilot.WAIT_MINUTES)
+        since = db.get_setting("auto_since")
+        if since and application.created.isoformat() >= since:
+            st.info(f"Auto apply may send this after {due:%H:%M}, within your daily number. Any edit starts the wait again.",
+                    icon=":material/schedule_send:")
+            if st.button("Do not send this one automatically"):
+                applications.set_hold(picked, True, "You stopped Auto apply for this one")
+                st.rerun()
+        else:
+            st.caption("Prepared before you turned on Auto apply, so it waits for you.")
+    elif mode == db.AUTO:
+        st.info("Auto apply leaves this one to you: " + common.plain("; ".join(waiting_for)) + ".")
+
+    if not approved:
+        blank = [item["question"] for item in application.answers if item["required"] and not item["answer"]]
+        if blank:
+            st.warning("Required and still blank: " + common.plain("; ".join(blank)))
+        st.caption("Approving covers this exact resume and these exact answers. It does not send anything by itself."
+                   if mode != db.AUTO else "Approving covers this exact resume and these exact answers.")
+        blocked = not stamp or bool(report.get("problems"))
+        with st.container(horizontal=True):
+            if can_fill and st.button("Approve and fill in the form", type="primary", disabled=blocked):
+                def approve_and_fill():
+                    applications.approve(picked, stamp)
+                    db.add_task("fill", application_id=picked)
+                attempt(approve_and_fill, "Approved. The form window will open on the computer")
+            if st.button("Approve this application", type="secondary" if can_fill else "primary", disabled=blocked):
+                attempt(lambda: applications.approve(picked, stamp), "Approved")
+    else:
+        if fill_task:
+            st.info(common.plain(fill_task.progress))
+        elif can_fill:
+            st.write("The form opens in a window on the computer and gets filled in. Attaching your resume there already "
+                     "sends the file to that site. You check everything and press Submit yourself.")
+            if st.button("Fill in the form", type="primary"):
+                db.add_task("fill", application_id=picked)
+                common.flash("The form window will open on the computer")
+                st.rerun()
+        elif form_link and mode == db.MANUAL:
+            st.caption("This company's form can be filled in for you. Choose Semi apply in Settings to use that.")
+        st.markdown("#### Apply")
+        st.write("Open the job, attach the downloaded resume, copy your answers, and press Apply there.")
+        with st.container(horizontal=True):
+            for link in job.links[:6]:
+                st.link_button(f"{link.label} ↗", link.url)
+            if not job.links:
+                st.caption("No link was saved for this job. Search for it by title and company.")
+        with st.expander("Copy your answers"):
+            for item in application.answers:
+                if item["answer"]:
+                    st.caption(common.plain(item["question"]))
+                    st.code(item["answer"], language=None, wrap_lines=True)
+        st.markdown("#### Record it")
+        proof = st.text_input("Confirmation number or link (optional)")
+        with st.container(horizontal=True):
+            if st.button("I have applied", type="primary"):
+                attempt(lambda: applications.set_status(picked, db.APPLIED, proof), "Moved to Applied")
+            if st.button("Cancel my approval"):
+                attempt(lambda: applications.cancel_approval(picked), "Approval cancelled")

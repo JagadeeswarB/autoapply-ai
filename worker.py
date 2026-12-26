@@ -3,7 +3,6 @@
 launcher.py starts it. Only one copy can run.
 """
 import logging
-import msvcrt
 import sys
 import threading
 import time
@@ -12,7 +11,7 @@ from datetime import datetime
 from sqlalchemy import select, update
 
 from agents import finder, preparer, tailor
-from services import applications, backup, db, job_store, paths
+from services import applications, autopilot, backup, db, job_store, learning, paths, single
 
 ALREADY_RUNNING = 3
 log = logging.getLogger("worker")
@@ -30,19 +29,22 @@ def run_search(task_id, payload, progress):
 
     first = finder.search_google(progress, list(done), mark_done)
     second = finder.check_companies(progress)
+    third = finder.search_naukri(progress, list(done), mark_done)
     queued = queue_best_jobs() if payload.get("daily") else 0
-    return f"{first}. {second}." + (f" Preparing the best {queued}." if queued else "")
+    return ". ".join(part for part in (first, third, second) if part) + "." + (f" Preparing the best {queued}." if queued else "")
 
 
 def queue_best_jobs():
-    """Prepare the best new matches. They still wait for the user's approval."""
-    count = db.get_setting("auto_prepare")
+    """Prepare the day's number of best new matches. Posts with scam signs are left out."""
+    if "prepare" in db.get_setting("agents_off"):
+        return 0
+    count = db.get_setting("daily_jobs")
     with db.session() as s:
         taken = select(db.Application.job_id)
         rows = s.scalars(select(db.Job).where(
             db.Job.state != "hidden", db.Job.closed.is_(False), db.Job.score >= db.get_setting("auto_prepare_min_score"),
             db.Job.id.not_in(taken)).order_by(db.Job.score.desc(), db.Job.first_seen.desc()))
-        ids = [job.id for job in rows if len(job.description) >= 200 and job.links][:count]
+        ids = [job.id for job in rows if len(job.description) >= 200 and job.links and not job.suspicious][:count]
     for job_id in ids:
         db.add_task("prepare", job_id=job_id)
     return len(ids)
@@ -66,7 +68,18 @@ def run_prepare(task_id, payload, progress):
 
 def run_fill(task_id, payload, progress):
     from agents import filler  # loaded only when needed, to save memory
-    return filler.fill(payload["application_id"], progress)
+    if not payload.get("submit"):
+        return filler.fill(payload["application_id"], progress)
+    try:
+        return filler.fill(payload["application_id"], progress, submit=True)
+    except Exception as error:
+        # Set aside, so that a problem is never retried in a loop.
+        applications.set_hold(payload["application_id"], True, f"Auto apply stopped: {explain(error)}")
+        raise
+
+
+def run_learn(task_id, payload, progress):
+    return learning.make_plan(payload["skill"], progress)
 
 
 def run_backup(task_id, payload, progress):
@@ -74,15 +87,16 @@ def run_backup(task_id, payload, progress):
 
 
 HANDLERS = {"search": run_search, "source": run_source, "prepare": run_prepare, "fill": run_fill,
-            "backup": run_backup}
+            "backup": run_backup, "learn": run_learn}
 # These can safely run again after a restart. A form must never be opened twice by itself.
-REPEATABLE = {"search", "source", "prepare", "backup"}
+REPEATABLE = {"search", "source", "prepare", "backup", "learn"}
 
 
 # ---------- the loop ----------
 
 def recover():
     """Deal with tasks that a shutdown interrupted."""
+    applications.recover_submits()
     with db.session() as s:
         for task in s.scalars(select(db.Task).where(db.Task.state == "running")):
             if task.kind in REPEATABLE and task.attempts < 2:
@@ -95,9 +109,10 @@ def schedule(now=None):
     """Queue the daily search and backup once each day. A missed time is caught up at the next start."""
     now = now or datetime.now()
     today = now.date().isoformat()
-    if now.strftime("%H:%M") >= db.get_setting("search_time") and db.get_setting("last_daily_search") != today:
+    if db.get_setting("setup_done") and now.strftime("%H:%M") >= db.get_setting("search_time") and db.get_setting("last_daily_search") != today:
         db.set_setting("last_daily_search", today)
         db.add_task("search", daily=True)
+    autopilot.sweep(now)
     if db.get_setting("last_backup") != today:
         db.set_setting("last_backup", today)
         db.add_task("backup")
@@ -106,7 +121,8 @@ def schedule(now=None):
 def run_next():
     """Run the oldest waiting task. Returns False when there is none."""
     with db.session() as s:
-        task = s.scalar(select(db.Task).where(db.Task.state == "waiting").order_by(db.Task.id).limit(1))
+        task = s.scalar(select(db.Task).where(db.Task.state == "waiting", db.Task.kind.not_in(db.get_setting("agents_off")))
+                        .order_by(db.Task.id).limit(1))
         if task is None:
             return False
         claimed = s.execute(update(db.Task).where(db.Task.id == task.id, db.Task.state == "waiting").values(
@@ -134,7 +150,7 @@ def run_next():
 
 def explain(error):
     if type(error).__module__.startswith("requests"):
-        return "The local AI model did not answer. Check that Ollama is running, then try again."
+        return f"A website did not answer ({type(error).__name__}). Try again later."
     return str(error)[:500] or type(error).__name__
 
 
@@ -151,16 +167,16 @@ def heartbeat():
 def main():
     folder = paths.JOBS_DIR.parent / "logs"
     folder.mkdir(exist_ok=True)
-    lock = open(paths.JOBS_DIR.parent / "worker.lock", "w")
-    try:
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-    except OSError:
+    lock = single.take(paths.JOBS_DIR.parent / "worker.lock")
+    if lock is None:
         sys.exit(ALREADY_RUNNING)
     logging.basicConfig(filename=folder / "worker.log", level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
     log.info("Worker started")
     job_store.import_old_files()
     finder.google_source()
+    finder.naukri_source()
+    job_store.check_all_spam()
     recover()
     threading.Thread(target=heartbeat, daemon=True).start()
     while True:

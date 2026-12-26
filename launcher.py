@@ -8,7 +8,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from services import paths
+from services import db, paths, setup
 
 HERE = Path(__file__).resolve().parent
 PORT = os.getenv("AUTOAPPLY_PORT", "8501")
@@ -27,7 +27,8 @@ def is_up():
 def start(script, logs):
     output = open(logs / f"{Path(script).stem}.out.log", "ab")
     return subprocess.Popen([sys.executable.replace("pythonw.exe", "python.exe"), script], cwd=HERE, stdout=output,
-                            stderr=output, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+                            stderr=output, stdin=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def pid_file():
@@ -61,6 +62,9 @@ def main():
     request = paths.JOBS_DIR.parent / "stop"
     request.unlink(missing_ok=True)
     pid_file().write_text(str(os.getpid()))
+    # Create or upgrade the database here, before the website and the worker both open it.
+    setup.adopt_earlier_version()
+    db.close()
     running, not_before, waits = {}, {"app.py": 0, "worker.py": 0}, {"app.py": 5, "worker.py": 5}
     try:
         while not request.exists():

@@ -3,7 +3,8 @@ import os
 import re
 from pathlib import Path
 
-ROOT = Path(os.getenv("AUTOAPPLY_HOME") or Path(__file__).resolve().parent.parent)
+CODE = Path(__file__).resolve().parent.parent
+ROOT = Path(os.getenv("AUTOAPPLY_HOME") or CODE)
 RESUME_DIR = ROOT / "data" / "default_resume"
 JOBS_DIR = ROOT / "data" / "jobs"
 OUTPUT_DIR = ROOT / "generated_resumes"

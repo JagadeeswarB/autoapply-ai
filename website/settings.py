@@ -3,10 +3,10 @@ from urllib.parse import urlsplit
 
 import streamlit as st
 
-from services import auth, backup, db
+from services import auth, autopilot, backup, db, job_store, keys, llm
 from website import common
 
-st.title("Settings")
+common.head("Settings", "How the website finds, prepares and sends applications.")
 
 paused = st.toggle("Pause everything", db.get_setting("paused"),
                    help="Stops new searches, resume work and form filling. Work that is already running finishes.")
@@ -14,8 +14,36 @@ if paused != db.get_setting("paused"):
     db.set_setting("paused", paused)
     st.rerun()
 
+st.subheader("How to apply")
+with st.container(border=True, key="card_mode"):
+    amounts = [1, 3, 5, 10]
+    now = db.get_setting("daily_jobs")
+    daily_jobs = st.segmented_control("Jobs each day", sorted({*amounts, now}), default=now, required=True,
+                                      help="The best new matches are prepared up to this number. In Auto apply it is also "
+                                           "the most the website sends in a day.")
+    mode, complete = common.mode_choice("settings")
+    least_auto = st.slider("Auto apply only sends jobs that match at least", 50, 100, db.get_setting("auto_min_score"),
+                           format="%d%%") if mode == db.AUTO else db.get_setting("auto_min_score")
+    if st.button("Save how to apply", type="primary", disabled=not complete):
+        db.set_setting("daily_jobs", int(daily_jobs))
+        db.set_setting("auto_min_score", int(least_auto))
+        if mode != db.get_setting("apply_mode"):
+            autopilot.turn_on() if mode == db.AUTO else autopilot.set_mode(mode)
+        common.flash(f"{common.MODES[mode][0]}, {daily_jobs} jobs a day")
+        st.rerun()
+
+st.subheader("AI model")
+with st.container(border=True, key="card_ai"):
+    st.markdown(f"In use: **{common.plain(llm.describe())}**")
+    if common.ai_choice("settings"):
+        common.flash(f"Now using {llm.describe()}")
+        st.rerun()
+
+st.subheader("Search and limits")
 with st.form("settings"):
-    st.markdown("#### Daily search")
+    serp = st.text_input("SerpApi key", type="password", autocomplete="off",
+                         placeholder=f"Saved, {keys.hint(keys.SERPAPI)}" if keys.get(keys.SERPAPI) else "",
+                         help="For the daily Google and Naukri search. Leave blank to keep the saved one.")
     hours, minutes = map(int, db.get_setting("search_time").split(":"))
     search_time = st.time_input("Time", time(hours, minutes))
     queries = st.text_area("Job titles, one on each line", "\n".join(db.get_setting("search_queries")),
@@ -23,9 +51,7 @@ with st.form("settings"):
     location = st.text_input("Search location", db.get_setting("search_location"))
     monthly = st.number_input("Most searches in a month", 0, 100000, db.get_setting("monthly_search_limit"))
     st.markdown("#### Applications")
-    prepare = st.number_input("Best matches to prepare by themselves each day", 0, 10, db.get_setting("auto_prepare"),
-                              help="They still wait for your approval.")
-    least = st.slider("Lowest match for that", 0, 100, db.get_setting("auto_prepare_min_score"))
+    least = st.slider("Prepare only jobs that match at least", 0, 100, db.get_setting("auto_prepare_min_score"))
     daily = st.number_input("Most applications you can approve in a day", 1, 100,
                             db.get_setting("daily_application_limit"))
     follow = st.number_input("Days until a follow-up reminder", 1, 60, db.get_setting("follow_up_days"))
@@ -43,10 +69,17 @@ with st.form("settings"):
         else:
             for key, value in (("search_time", search_time.strftime("%H:%M")), ("search_queries", titles),
                                ("search_location", location.strip()), ("monthly_search_limit", int(monthly)),
-                               ("auto_prepare", int(prepare)), ("auto_prepare_min_score", int(least)),
+                               ("auto_prepare_min_score", int(least)),
                                ("daily_application_limit", int(daily)), ("follow_up_days", int(follow)),
                                ("private_address", f"https://{name}" if name else "")):
                 db.set_setting(key, value)
+            if serp.strip():
+                try:
+                    keys.save(keys.SERPAPI, serp)
+                except ValueError as error:
+                    st.error(str(error))
+                    st.stop()
+            job_store.rescore_all()  # the roles and place are part of the score
             common.flash("Settings saved")
             st.rerun()
 

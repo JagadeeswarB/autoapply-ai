@@ -1,12 +1,13 @@
 """The website's database: one SQLite file in the data folder."""
 import json
 import re
-from contextlib import contextmanager
+import sqlite3
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 
 from sqlalchemy import (JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, create_engine, event,
-                        select)
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+                        func, select)
+from sqlalchemy.orm import DeclarativeBase, Mapped, aliased, mapped_column, relationship, sessionmaker
 
 from services import paths
 
@@ -15,7 +16,17 @@ DRAFT, APPROVED, APPLIED, INTERVIEW, OFFER, REJECTED, WITHDRAWN = (
     "Ready for review", "Approved", "Applied", "Interview", "Offer", "Rejected", "Withdrawn")
 STATUSES = [DRAFT, APPROVED, APPLIED, INTERVIEW, OFFER, REJECTED, WITHDRAWN]
 
+# How far the website goes by itself. The user chooses one in Settings.
+MANUAL, SEMI, AUTO = "manual", "semi", "auto"
+
 DEFAULT_SETTINGS = {
+    "apply_mode": MANUAL,
+    "daily_jobs": 3,
+    "auto_min_score": 75,
+    "agents_off": [],
+    "ai_provider": "",
+    "ai_models": {},
+    "setup_done": False,
     "paused": False,
     "search_time": "07:00",
     "search_queries": ["Data Scientist", "Data Science Engineer", "Machine Learning Engineer",
@@ -23,7 +34,6 @@ DEFAULT_SETTINGS = {
     "search_location": "Chennai, Tamil Nadu, India",
     "monthly_search_limit": 200,
     "daily_application_limit": 10,
-    "auto_prepare": 2,
     "auto_prepare_min_score": 60,
     "follow_up_days": 7,
     "private_address": "",
@@ -50,6 +60,7 @@ class Source(Base):
 class Job(Base):
     __tablename__ = "jobs"
     id: Mapped[str] = mapped_column(String(8), primary_key=True)
+    number: Mapped[int | None] = mapped_column(Integer)  # shown to the user as a job ID, such as AA-0012
     title: Mapped[str] = mapped_column(String(400))
     company: Mapped[str] = mapped_column(String(300))
     location: Mapped[str] = mapped_column(String(300), default="")
@@ -62,10 +73,21 @@ class Job(Base):
     closed: Mapped[bool] = mapped_column(Boolean, default=False)
     score: Mapped[int | None] = mapped_column(Integer)
     score_reasons: Mapped[list] = mapped_column(JSON, default=list)
+    spam_level: Mapped[str] = mapped_column(String(10), default="ok")  # ok, check, scam
+    spam_reasons: Mapped[list] = mapped_column(JSON, default=list)
+    spam_cleared: Mapped[bool] = mapped_column(Boolean, default=False)  # the user looked and trusts it
     first_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     last_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     links: Mapped[list["JobLink"]] = relationship(back_populates="job", cascade="all, delete-orphan",
                                                   lazy="selectin", order_by="JobLink.id")
+
+    @property
+    def code(self):
+        return f"AA-{self.number:04d}" if self.number else self.id
+
+    @property
+    def suspicious(self):
+        return "" if self.spam_cleared or self.spam_level == "ok" else self.spam_level
 
 
 class JobLink(Base):
@@ -104,6 +126,10 @@ class Application(Base):
     applied_on: Mapped[date | None] = mapped_column(Date)
     follow_up_on: Mapped[date | None] = mapped_column(Date)
     proof: Mapped[str] = mapped_column(Text, default="")
+    # Set just before the website presses Submit: sending, unknown or sent. It is never pressed twice.
+    submit_state: Mapped[str] = mapped_column(String(10), default="")
+    hold: Mapped[bool] = mapped_column(Boolean, default=False)  # never send this one automatically
+    approved_by: Mapped[str] = mapped_column(String(10), default="")  # you, or auto
     created: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
     job: Mapped[Job] = relationship(lazy="joined")
@@ -118,6 +144,25 @@ class ApplicationEvent(Base):
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), index=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     text: Mapped[str] = mapped_column(Text)
+
+
+class SavedAnswer(Base):
+    """A question a job form asked that the Profile does not cover. It is asked once and then remembered."""
+    __tablename__ = "saved_answers"
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text, default="")
+    choices: Mapped[list] = mapped_column(JSON, default=list)
+    updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class Learning(Base):
+    """A skill the user chose to learn."""
+    __tablename__ = "learning"
+    skill: Mapped[str] = mapped_column(String(100), primary_key=True)
+    state: Mapped[str] = mapped_column(String(20), default="learning")  # learning, learned
+    plan: Mapped[list] = mapped_column(JSON, default=list)
+    updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
 
 
 class Task(Base):
@@ -152,6 +197,44 @@ def database_file():
     return paths.JOBS_DIR.parent / "autoapply.db"
 
 
+# Columns added after the first version, as (table, column, definition).
+NEW_COLUMNS = [
+    ("jobs", "number", "INTEGER"), ("jobs", "spam_level", "VARCHAR(10) NOT NULL DEFAULT 'ok'"),
+    ("jobs", "spam_reasons", "JSON NOT NULL DEFAULT '[]'"), ("jobs", "spam_cleared", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("applications", "submit_state", "VARCHAR(10) NOT NULL DEFAULT ''"),
+    ("applications", "hold", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("applications", "approved_by", "VARCHAR(10) NOT NULL DEFAULT ''"),
+]
+
+
+def _upgrade(file):
+    """Bring a database from an earlier version up to date. A copy of the old one is kept beside it."""
+    with closing(sqlite3.connect(file, timeout=60, isolation_level=None)) as live:
+        def missing():
+            return [(table, name, kind) for table, name, kind in NEW_COLUMNS
+                    if name not in {row[1] for row in live.execute(f"PRAGMA table_info({table})")}]
+        if missing():
+            copy = file.with_name(f"before_upgrade_{datetime.now():%Y%m%d_%H%M%S}.db")
+            with closing(sqlite3.connect(copy)) as target:
+                live.backup(target)
+        # The website and the worker may start together, so the check is repeated under the write lock.
+        live.execute("BEGIN IMMEDIATE")
+        for table, name, kind in missing():
+            live.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+        last = live.execute("SELECT COALESCE(MAX(number), 0) FROM jobs").fetchone()[0]
+        old = live.execute("SELECT id FROM jobs WHERE number IS NULL ORDER BY first_seen, id").fetchall()
+        for number, (job_id,) in enumerate(old, last + 1):
+            live.execute("UPDATE jobs SET number = ? WHERE id = ?", (number, job_id))
+        live.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_number ON jobs (number)")
+        live.execute("COMMIT")
+
+
+def next_number():
+    """The next free job number, worked out by the database itself while it saves the job."""
+    other = aliased(Job)
+    return select(func.coalesce(func.max(other.number), 0) + 1).scalar_subquery()
+
+
 def _maker():
     file = database_file()
     if file not in _engines:
@@ -163,6 +246,7 @@ def _maker():
             connection.execute("PRAGMA foreign_keys=ON")
 
         Base.metadata.create_all(engine)
+        _upgrade(file)
         _engines[file] = sessionmaker(engine, expire_on_commit=False)
     return _engines[file]
 

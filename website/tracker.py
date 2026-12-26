@@ -1,10 +1,13 @@
+import csv
+import io
+
 import streamlit as st
 from sqlalchemy import select
 
 from services import applications, db
 from website import common
 
-st.title("Tracker")
+common.head("Tracker", "Every application by its job ID, from first draft to offer.")
 with db.session() as s:
     rows = list(s.scalars(select(db.Application).order_by(db.Application.updated.desc())))
 if not rows:
@@ -12,18 +15,39 @@ if not rows:
     st.stop()
 
 counts = {status: sum(item.status == status for item in rows) for status in db.STATUSES}
-for column, status in zip(st.columns(4), (db.DRAFT, db.APPLIED, db.INTERVIEW, db.OFFER)):
-    column.metric(status, counts[status], border=True)
-choice = st.selectbox("Show", ["All"] + [status for status in db.STATUSES if counts[status]])
+common.flow([(status, counts[status]) for status in db.STATUSES[:-1]])
+left, right = st.columns([3, 2], vertical_alignment="bottom")
+words = left.text_input("Find", placeholder="Job ID, title or company").lower().split()
+choice = right.selectbox("Status", ["All"] + [status for status in db.STATUSES if counts[status]])
+rows = [item for item in rows if choice in ("All", item.status) and all(
+    word in f"{item.job.code} {item.job.title} {item.job.company}".lower() for word in words)]
+
+
+def safe_cell(text):
+    """Spreadsheets run text that starts with these signs as a formula, and job text comes from outside."""
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t") else text
+
+
+table = [{"Job ID": item.job.code, "Title": item.job.title, "Company": item.job.company, "Status": item.status,
+          "Match": item.job.score, "Applied": item.applied_on, "Follow up": item.follow_up_on,
+          "Approved by": {"you": "You", "auto": "Auto apply"}.get(item.approved_by, ""),
+          "Resume": item.resume.file if item.resume else "", "Notes": item.notes} for item in rows]
+with st.expander("See as a table", icon=":material/table:"):
+    st.dataframe(table, hide_index=True, width="stretch")
+    sheet = io.StringIO()
+    if table:
+        writer = csv.DictWriter(sheet, table[0])
+        writer.writeheader()
+        writer.writerows({name: safe_cell(str(value or "")) for name, value in row.items()} for row in table)
+    st.download_button("Download for Excel", sheet.getvalue().encode("utf-8-sig"), "applications.csv", "text/csv",
+                       on_click="ignore")
 
 # Approved is set only on the application's own page, after a review.
 NEXT = [db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN, db.DRAFT]
 for item in rows:
-    if choice not in ("All", item.status):
-        continue
-    with st.container(border=True):
+    with st.container(border=True, key=f"card_{item.id}"):
         with st.container(horizontal=True, vertical_alignment="center"):
-            st.markdown(f"**{common.plain(item.job.title)}**, {common.plain(item.job.company)}")
+            st.markdown(f"`{item.job.code}` **{common.plain(item.job.title)}**, {common.plain(item.job.company)}")
             st.badge(item.status, color=common.STATUS_COLOURS[item.status])
         dates = [f"Applied {item.applied_on:%d %b %Y}" if item.applied_on else "",
                  f"Follow up {item.follow_up_on:%d %b %Y}" if item.follow_up_on else ""]

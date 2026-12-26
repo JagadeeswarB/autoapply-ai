@@ -2,26 +2,48 @@ import streamlit as st
 from sqlalchemy import select
 
 from agents import finder
-from services import applications, db, job_store, paths
+from services import applications, db, job_store, learning, llm, paths, profile
+from services.matching import skills_in
 from website import common
 
-PAGE_SIZE = 15
+PAGE_SIZE = 12
 
-st.title("Jobs")
+common.head("Jobs", "Every job has its own ID, such as AA-0012. Its resume, answers and progress are all kept under that ID.")
 common.show_live_tasks()
 
-with st.expander("Add a job by pasting its link", icon=":material/add_link:"):
-    st.caption("Greenhouse, Lever and Ashby links fill in the rest by themselves. For LinkedIn, Naukri, Indeed and "
-               "other sites, also paste the title, company and description.")
-    with st.form("paste", border=False):
-        link = st.text_input("Job link")
-        left, right = st.columns(2)
-        title, company = left.text_input("Job title"), right.text_input("Company")
-        location = st.text_input("Location")
-        description = st.text_area("Job description", height=160)
+with st.expander("Add a job you found", icon=":material/add_link:"):
+    page_tab, link_tab, type_tab = st.tabs(["Paste a whole page", "Company link", "Type it in"])
+    with page_tab, st.form("page", border=False):
+        st.caption("For Naukri, LinkedIn, Indeed or any other site. Open the job, press Ctrl+A and Ctrl+C, then paste here. "
+                   "The AI model finds the title, company and place.")
+        text = st.text_area("Copied page", height=150)
+        link = st.text_input("Link to the job")
         if st.form_submit_button("Add job", type="primary"):
             try:
-                job_id, is_new = finder.add_pasted(title.strip(), company.strip(), link.strip(), description, location)
+                with st.spinner("Reading the page"):
+                    _, is_new = finder.add_page_text(text, link.strip())
+                common.flash("Job added" if is_new else "You already had this job, so it was updated")
+                st.rerun()
+            except (ValueError, llm.NotReady) as error:
+                st.error(str(error))
+    with link_tab, st.form("link", border=False):
+        st.caption("Greenhouse, Lever and Ashby links fill in everything by themselves.")
+        link = st.text_input("Job link", placeholder="https://jobs.lever.co/company/...")
+        if st.form_submit_button("Add job", type="primary"):
+            try:
+                _, is_new = finder.add_pasted("", "", link.strip(), "")
+                common.flash("Job added" if is_new else "You already had this job, so it was updated")
+                st.rerun()
+            except (ValueError, LookupError, RuntimeError) as error:
+                st.error(str(error))
+    with type_tab, st.form("typed", border=False):
+        left, right = st.columns(2)
+        title, company = left.text_input("Job title"), right.text_input("Company")
+        location, link = left.text_input("Location"), right.text_input("Link")
+        description = st.text_area("Job description", height=150)
+        if st.form_submit_button("Add job", type="primary"):
+            try:
+                _, is_new = finder.add_pasted(title.strip(), company.strip(), link.strip(), description, location)
                 common.flash("Job added" if is_new else "You already had this job, so it was updated")
                 st.rerun()
             except (ValueError, LookupError, RuntimeError) as error:
@@ -32,53 +54,52 @@ with db.session() as s:
     application_ids = dict(s.execute(select(db.Application.job_id, db.Application.id)).all())
 
 first, second, third = st.columns([3, 2, 2])
-words = first.text_input("Search", placeholder="Title, company or skill").lower().split()
-sites = sorted({link.label for job in jobs for link in job.links})
-site = second.selectbox("Site", ["All sites"] + sites)
+words = first.text_input("Search", placeholder="Job ID, title, company or skill").lower().split()
+site = second.selectbox("Site", ["All sites"] + sorted({link.label for job in jobs for link in job.links}))
 order = third.selectbox("Sort by", ["Best match", "Newest"])
-view = st.segmented_control("Show", ["Open", "Saved", "Hidden", "Closed"], default="Open", required=True)
+views = ["Open", "Saved", "Suspicious", "Hidden", "Closed"]
+view = st.segmented_control("Show", views, default=st.session_state.pop("jobs_view", "Open"), required=True)
 
 
 def wanted(job):
     if view == "Hidden":
         if job.state != "hidden":
             return False
-    elif job.state == "hidden" or job.closed != (view == "Closed") or view == "Saved" and job.state != "saved":
+    elif job.state == "hidden" or job.closed != (view == "Closed") or view == "Saved" and job.state != "saved" \
+            or view == "Suspicious" and not job.suspicious:
         return False
     if site != "All sites" and all(link.label != site for link in job.links):
         return False
-    text = f"{job.title} {job.company} {job.location} {job.description}".lower()
+    text = f"{job.code} {job.title} {job.company} {job.location} {job.description}".lower()
     return all(word in text for word in words)
 
 
 shown = [job for job in jobs if wanted(job)]
-shown.sort(key=lambda job: (job.score or 0, job.first_seen) if order == "Best match" else (job.first_seen, job.score or 0),
-           reverse=True)
+# Likely scams go last, however well they match.
+shown.sort(key=lambda job: (job.suspicious != "scam", *((job.score or 0, job.first_seen) if order == "Best match" else
+                                                        (job.first_seen, job.score or 0))), reverse=True)
 queued = {task.payload.get("job_id") for task in common.active_tasks() if task.kind == "prepare"}
-st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}")
+st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}. Green skills are in your resume. Orange ones are worth learning.")
 if not shown:
     st.info("No jobs here. Change the filters, or add a job above.")
 
 
-def set_state(job_id, state):
+def change(job_id, **values):
     with db.session() as s:
-        s.get(db.Job, job_id).state = state
+        for name, value in values.items():
+            setattr(s.get(db.Job, job_id), name, value)
 
 
+resume = profile.resume_text()
 pages = max(1, -(-len(shown) // PAGE_SIZE))
-number = st.session_state.get("jobs_page", 1)
-number = min(number, pages)
+number = min(st.session_state.get("jobs_page", 1), pages)
 for job in shown[(number - 1) * PAGE_SIZE:number * PAGE_SIZE]:
-    with st.container(border=True):
+    with st.container(border=True, key=f"card_{job.id}"):
+        missing = learning.missing_for(job)
+        have = [skill for skill in skills_in(job.description) if skill not in missing] if resume else []
+        st.html(common.job_html(job, common.spam_html(job), common.chips(have[:7], missing[:5])))
+        short = len(job.description) < 200
         with st.container(horizontal=True, vertical_alignment="center"):
-            st.markdown(f"**{common.plain(job.title)}**")
-            common.score_badge(job.score)
-        facts = [job.company, job.location, job.employment_type, job.salary, f"Posted {job.posted}" if job.posted else ""]
-        st.caption(common.plain(" · ".join(fact for fact in facts if fact)))
-        st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
-        with st.expander("Job description"):
-            st.text(job.description or "No description was given.")
-        with st.container(horizontal=True):
             if job.id in application_ids:
                 if st.button("Open application", key=f"open{job.id}", type="primary"):
                     common.open_application(application_ids[job.id])
@@ -86,29 +107,45 @@ for job in shown[(number - 1) * PAGE_SIZE:number * PAGE_SIZE]:
                 st.button("Being prepared", key=f"busy{job.id}", disabled=True)
             else:
                 if st.button("Prepare application", key=f"prepare{job.id}", type="primary",
-                             disabled=len(job.description) < 80 or not paths.get_master_file(),
-                             help="Tailors your resume and drafts the answers. Takes a few minutes. Nothing is sent."):
+                             disabled=short or not paths.get_master_file() or job.suspicious == "scam",
+                             help="Tailors your resume to this job and drafts the answers. Takes a few minutes. "
+                                  "Nothing is sent."):
                     db.add_task("prepare", job_id=job.id)
-                    common.flash("Added to the worker's list")
+                    common.flash(f"{job.code} is on the list")
                     st.rerun()
-                if st.button("I already applied", key=f"applied{job.id}"):
+            for link in job.links[:3]:
+                st.link_button(f"{link.label} ↗", link.url)
+            with st.popover("More"):
+                if job.suspicious and st.button("I checked it, this post is fine", key=f"clear{job.id}"):
+                    change(job.id, spam_cleared=True)
+                    st.rerun()
+                if job.id not in application_ids and st.button("I already applied", key=f"applied{job.id}"):
                     applications.track_outside(job.id)
                     common.flash("Added to the Tracker as applied")
                     st.rerun()
-            if job.state != "saved" and st.button("Save", key=f"save{job.id}"):
-                set_state(job.id, "saved")
-                st.rerun()
-            if job.state != "new" and st.button("Unhide" if job.state == "hidden" else "Unsave", key=f"new{job.id}"):
-                set_state(job.id, "new")
-                st.rerun()
-            if job.state != "hidden" and st.button("Hide", key=f"hide{job.id}"):
-                set_state(job.id, "hidden")
-                st.rerun()
-        if job.links:
-            with st.container(horizontal=True):
-                for link in job.links[:6]:
-                    st.link_button(f"{link.label} ↗", link.url)
-        else:
-            st.caption("No link was saved for this job. The first dashboard did not keep links.")
+                if job.state != "saved" and st.button("Save for later", key=f"save{job.id}"):
+                    change(job.id, state="saved")
+                    st.rerun()
+                if job.state != "new" and st.button("Unhide" if job.state == "hidden" else "Unsave", key=f"new{job.id}"):
+                    change(job.id, state="new")
+                    st.rerun()
+                if job.state != "hidden" and st.button("Hide", key=f"hide{job.id}"):
+                    change(job.id, state="hidden")
+                    st.rerun()
+        if short:
+            with st.expander("Add the full description to prepare this job", icon=":material/content_paste:"):
+                st.caption("This site shows only a summary here. Open the job, copy its description, and paste it below.")
+                with st.form(f"text{job.id}", border=False):
+                    text = st.text_area("Job description", height=140)
+                    if st.form_submit_button("Save description"):
+                        try:
+                            job_store.add_description(job.id, text)
+                            common.flash("Description added, and the job was scored again")
+                            st.rerun()
+                        except ValueError as error:
+                            st.error(str(error))
+        with st.expander("Why this score, and the description"):
+            st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
+            st.text(job.description or "No description was given.")
 if pages > 1:
     st.number_input(f"Page (1 to {pages})", 1, pages, number, key="jobs_page")

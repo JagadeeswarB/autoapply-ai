@@ -5,7 +5,7 @@ It never guesses. A question without a matching Profile entry stays blank for th
 import re
 
 from agents import boards
-from services import db, profile
+from services import db, profile, questions
 from services.matching import SKILLS
 from services.resume_validator import has_term
 
@@ -51,6 +51,10 @@ def answer_for(question, details):
 
 def _item(question, required, choices, details):
     answer, field = answer_for(question, details)
+    saved = "" if answer else questions.find(question, choices)
+    if saved:
+        return {"question": question, "answer": saved, "required": required, "choices": choices, "source": "saved",
+                "field": ""}
     if choices:
         # A list answer is used only when it is exactly one of the choices.
         answer = next((choice for choice in choices if choice.strip().lower() == answer.strip().lower()), "")
@@ -86,6 +90,11 @@ def draft_answers(job, links):
             break
     items = [_item(question, required, choices, details) for question, required, choices in asked] or \
         [_item(question, False, [], details) for question in STANDARD]
+    if asked:
+        for item in items:
+            # A blank Profile entry is asked for on the Profile page instead.
+            if item["required"] and not item["answer"] and not item["field"]:
+                questions.note(item["question"], item["choices"])
     items.append({"question": "Cover note", "answer": cover_note(job, details), "required": False,
                   "choices": [], "source": "drafted", "field": ""})
     return items
