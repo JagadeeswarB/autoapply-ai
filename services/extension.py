@@ -85,6 +85,7 @@ def answers(data):
         questions.note(label, choices)  # asked once on the website, for next time
     if not own:
         applications.add_event(int(data["application"]), f"The browser extension filled in {len(actions)} fields. You submit it yourself.")
+        applications.form_opened(int(data["application"]))
     return {"actions": actions, "left": [label[:200] for label, _ in left]}
 
 
@@ -116,7 +117,17 @@ def applied(data):
     return {"message": f"{application.job.code} is now marked as applied."}
 
 
-ACTIONS = {"status": status, "answers": answers, "files": files, "save": save, "applied": applied}
+def confirmed(data):
+    """The extension saw the site's thank-you message in the tab whose form it had filled in."""
+    application = _open_application(data["application"])
+    if not application.form_opened:
+        raise ValueError("No form was filled in for this application.")
+    words = " ".join(str(data.get("words", "")).split())[:200]
+    sent = applications.confirm_sent(application.id, f"the site showed “{words}” at {str(data.get('url', '')).split('?')[0][:300]}")
+    return {"sent": sent}
+
+
+ACTIONS = {"status": status, "answers": answers, "files": files, "save": save, "applied": applied, "confirmed": confirmed}
 
 
 def answer(action, code, data):

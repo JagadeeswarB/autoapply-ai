@@ -2,11 +2,12 @@
 import time
 from datetime import date, datetime
 from html import escape
+from urllib.parse import quote_plus
 
 import streamlit as st
 from sqlalchemy import func, select
 
-from services import db, keys, llm, spam
+from services import db, keys, llm, pay, spam
 
 STATUS_COLOURS = {db.DRAFT: "orange", db.APPROVED: "blue", db.APPLIED: "green", db.INTERVIEW: "violet",
                   db.OFFER: "green", db.REJECTED: "gray", db.WITHDRAWN: "gray"}
@@ -37,6 +38,7 @@ CSS = """<style>
 .aa-job>div:last-child{min-width:0;flex:1}
 .aa-title{font-weight:680;font-size:1.06rem;line-height:1.3;overflow-wrap:anywhere}
 .aa-soft{color:color-mix(in srgb,currentColor 68%,transparent);font-size:.9rem;overflow-wrap:anywhere}
+.aa-pay{font-size:.92rem;font-weight:620;margin-top:.2rem}.aa-pay.none{font-weight:400;color:color-mix(in srgb,currentColor 62%,transparent)}
 .aa-id{font-family:Consolas,"SF Mono",monospace;font-size:.8rem;padding:.1rem .42rem;border-radius:.35rem;white-space:nowrap;
 background:color-mix(in srgb,currentColor 9%,transparent)}
 .aa-ring{--c:#8a9692;width:3.3rem;height:3.3rem;flex:none;border-radius:50%;display:grid;place-items:center;
@@ -120,16 +122,26 @@ def ring(score):
 
 def job_html(job, extra="", chips=""):
     """A job's score, title, job ID and facts. Everything from outside is escaped."""
-    facts = [job.company, job.location, job.employment_type, job.salary, f"Posted {job.posted}" if job.posted else ""]
+    facts = [job.company, job.location, job.employment_type, f"Posted {job.posted}" if job.posted else ""]
+    stated = pay.show(job)
     return (f'<div class="aa-job">{ring(job.score)}<div><div class="aa-title">{escape(job.title)}</div>'
             f'<div class="aa-soft"><span class="aa-id">{escape(job.code)}</span> '
-            f'{escape(" · ".join(fact for fact in facts if fact))}</div>{extra}{chips}</div></div>')
+            f'{escape(" · ".join(fact for fact in facts if fact))}</div>'
+            f'<div class="aa-pay{"" if stated else " none"}">{escape(stated or "Pay not disclosed")}</div>{extra}{chips}</div></div>')
 
 
 def chips(have=(), missing=()):
     parts = [f'<span class="aa-chip have">{escape(skill)}</span>' for skill in have]
     parts += [f'<span class="aa-chip miss">Learn {escape(skill)}</span>' for skill in missing]
     return f'<div class="aa-chips">{"".join(parts)}</div>' if parts else ""
+
+
+def pay_details(job, jobs):
+    """What the post says about pay, what similar saved posts pay, and where the user can look further."""
+    st.markdown(f"**Pay: {plain(pay.show(job)) or 'not disclosed'}**")
+    st.caption(plain(" ".join(filter(None, [pay.details(job), pay.compare_text(job, jobs)]))))
+    search = quote_plus(f"{job.title} salary {job.company} AmbitionBox Glassdoor")
+    st.link_button("Look up salaries on Google ↗", f"https://www.google.com/search?q={search}")
 
 
 def spam_html(job):

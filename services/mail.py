@@ -172,13 +172,13 @@ def _best(candidates, subject, body, sent):
     text = db.normalise(f"{subject} {body}")
     in_time = [item for item in candidates if (item.applied_on or item.created.date()) <= sent.date()] or candidates
     named = [item for item in in_time if db.normalise(item.job.title) in text]
-    return max(named or in_time, key=lambda item: (item.applied_on or item.created.date(), item.id))
+    return max(named or in_time, key=lambda item: (item.status != db.DRAFT, item.applied_on or item.created.date(), item.id))
 
 
 def _waiting(s):
     """Applications that an employer may still answer."""
     rows = s.scalars(select(db.Application).where(db.Application.status.in_(
-        [db.APPLIED, db.INTERVIEW, db.OFFER, db.APPROVED]) | (db.Application.submit_state == "unknown")))
+        [db.APPLIED, db.INTERVIEW, db.OFFER, db.APPROVED, db.DRAFT]) | (db.Application.submit_state == "unknown")))
     return list(rows)
 
 
@@ -234,9 +234,24 @@ def _read(box, waiting, known, own_address, progress):
             kind = sort_email(subject, body)
             if kind == "other" and not ABOUT_WORK.search(f"{subject} {body[:1500]}"):
                 continue  # a newsletter or an order from the same company
+            best = _best(candidates, subject, body, _when(head))
+            if kind == "other" and best.status == db.DRAFT:
+                continue  # nothing was sent yet, so this is about something else
             known.add(key)
-            found += _save(key, _best(candidates, subject, body, _when(head)), kind, name or sender, sender, subject, body, _when(head))
+            number = _save(key, best, kind, name or sender, sender, subject, body, _when(head))
+            if kind == "received" and _certain(best, candidates, f"{subject} {body}", _when(head)) and \
+                    applications.confirm_sent(best.id, f"the email “{subject[:200]}”", _when(head).date()):
+                set_state(number, "accepted")
+            else:
+                found += 1
     return found
+
+
+def _certain(application, candidates, text, sent):
+    """Whether a receipt is surely for this application: approved before the email came, and the only one whose title it names."""
+    named = [item for item in candidates if f" {db.normalise(item.job.title)} " in f" {db.normalise(text)} "]
+    return bool(application.status == db.APPROVED and application.approved_at and sent >= application.approved_at
+                and [item.id for item in named] == [application.id])
 
 
 def _fetch_body(box, number):
@@ -256,10 +271,13 @@ def _when(head):
 
 def _save(key, application, kind, name, sender, subject, body, at):
     with db.session() as s:
-        s.add(db.Reply(message_id=key, application_id=application.id, kind=kind, sender=f"{name} <{sender}>"[:300],
-                       subject=subject[:500], snippet=" ".join(body.split())[:400], at=at))
+        row = db.Reply(message_id=key, application_id=application.id, kind=kind, sender=f"{name} <{sender}>"[:300],
+                       subject=subject[:500], snippet=" ".join(body.split())[:400], at=at)
+        s.add(row)
+        s.flush()
+        number = row.id
     applications.add_event(application.id, f"Email found: {subject[:200]}")
-    return 1
+    return number
 
 
 # ---------- the user's decision ----------
@@ -268,7 +286,7 @@ def suggestion(reply):
     """The status this email points to, or an empty text when it changes nothing."""
     status, application = SUGGESTS.get(reply.kind, ""), reply.application
     if reply.kind == "received":
-        return status if application.status == db.APPROVED or application.submit_state == "unknown" else ""
+        return status if application.status in (db.DRAFT, db.APPROVED) or application.submit_state == "unknown" else ""
     return "" if status == application.status else status
 
 

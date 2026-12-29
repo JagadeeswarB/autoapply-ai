@@ -25,6 +25,20 @@ Change this in **Settings**.
 
 If a site does not confirm that an application arrived, the website asks you to check. It never submits twice.
 
+## Tracking by itself
+
+An approved application moves to Applied by itself in three cases:
+
+- The Semi apply window or the browser extension filled in the form, and the site then shows a clear message that the application arrived.
+- An email that arrives after your approval says the application was received, and it names the company and the job title. This needs a connected mailbox.
+- Auto apply sent it, and the site confirmed it.
+
+The application's page shows the reason, with a button to undo it. If you opened a form and nothing confirmed it, Home asks "Did you send this application?". On LinkedIn, Naukri and Indeed the website sees nothing, so press **I have applied** yourself or rely on the email. You can turn this off in Settings.
+
+## Pay
+
+Each job shows the pay that its post states, with the source and the amount for each month before tax. Most employers in India leave it out, and then the job says **Pay not disclosed**. Open **Pay, score and description** to see what similar posts in your own list pay, if at least four state it. That is a rough guide, not the employer's figure. On **Jobs** you can sort by pay or show only the posts that state it.
+
 ## The browser extension
 
 It fills in the job form on the page you have open. [Setup](docs/SETUP.md#browser-extension) shows how to add it.
@@ -33,7 +47,7 @@ It fills in the job form on the page you have open. [Setup](docs/SETUP.md#browse
 2. Open the form in your browser. Sign in there if the site asks.
 3. Press the AutoApply icon, check that the right application is chosen, and press **Fill in this page**.
 4. Check everything, then press Next or Submit yourself. On a form with several steps, press the button again on each one.
-5. Press **I have applied**.
+5. When the site confirms it, the application moves to Applied by itself. If it does not, press **I have applied**.
 
 It can also save the job you are reading, so you don't need to paste it. If a form sits inside another page, open it in its own tab first. It does not work on LinkedIn, Naukri and Indeed.
 
@@ -44,6 +58,12 @@ It can also save the job you are reading, so you don't need to paste it. If a fo
 ## Prepare for an interview
 
 When you move an application to Interview, **Interview** gets likely questions, short advice and a matching line of your resume. Write your own short answers and practise them. The questions are guesses by the AI model.
+
+## Ask the Adviser
+
+**Adviser** answers questions such as "How do I ask for more?" or "What do I say when HR asks my expected salary?". It looks up short notes based on published career guides, adds your own facts, and gives both to your AI model. Each answer links to the guides.
+
+For an offer, open **Check an offer** and type what they offer, what you want and the lowest you would accept. The website does the sums and says whether to accept, ask or wait, looking at pay only. It does not know market salaries, so look those up yourself. For interview stories it gives a frame with blanks, because a model would invent one. The model can still be wrong, and it is not legal or tax advice.
 
 ## Pages that help you improve
 

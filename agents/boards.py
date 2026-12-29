@@ -51,11 +51,19 @@ def plain_text(markup):
     return re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t]+", " ", text)).strip()
 
 
+def _greenhouse_pay(job):
+    ranges = [item for item in job.get("pay_input_ranges") or [] if item.get("min_cents") and item.get("max_cents")]
+    if not ranges or len({item.get("currency_type") for item in ranges}) > 1:
+        return ""
+    low, high = min(item["min_cents"] for item in ranges) // 100, max(item["max_cents"] for item in ranges) // 100
+    return f"{ranges[0].get('currency_type') or ''} {low:,} to {high:,} a year".strip() if low >= 5000 else ""
+
+
 def _greenhouse(token, job):
     return {"external_id": str(job["id"]), "title": job["title"].strip(),
             "location": (job.get("location") or {}).get("name") or "", "url": job["absolute_url"],
             "posted": (job.get("first_published") or job.get("updated_at") or "")[:10],
-            "description": plain_text(job.get("content")), "salary": "", "employment_type": "",
+            "description": plain_text(job.get("content")), "salary": _greenhouse_pay(job), "employment_type": "",
             "company": (job.get("company_name") or "").strip()}
 
 
@@ -102,7 +110,7 @@ def list_jobs(kind, token):
 
 def get_job(kind, token, job_id):
     if kind == "greenhouse":
-        return _greenhouse(token, _get(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{job_id}"))
+        return _greenhouse(token, _get(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{job_id}?pay_transparency=true"))
     if kind == "lever":
         return _lever(token, _get(f"https://api.lever.co/v0/postings/{token}/{job_id}"))
     return next((job for job in list_jobs(kind, token) if job["external_id"] == job_id), None)

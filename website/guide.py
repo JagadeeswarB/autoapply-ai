@@ -26,15 +26,17 @@ for title, text in (
         ("You review it", "In Applications, read each changed line. Put back your own wording with one press. Fill in blank answers."),
         ("It is sent", "In Manual apply you apply on the site. In Semi apply the form is filled in and you press Submit. In Auto "
                        "apply strong matches on Lever and Ashby are sent for you."),
-        ("It is followed", "The Tracker shows each job ID with its status and reminds you to follow up. Replies finds employers' emails, if you "
+        ("It is followed", "It moves to Applied by itself when the site or an email clearly confirms it. The Tracker reminds you to follow up. Replies finds employers' emails, if you "
                            "connect your mailbox."),
-        ("You prepare", "Interview gives likely questions for the job. Learn shows which skills your best matches ask for.")):
+        ("You prepare", "Interview gives likely questions for the job. Adviser helps with an offer or a salary talk. Learn shows which skills your best matches ask for.")):
     st.markdown(f"**{title}.** {text}")
 
 st.subheader("Common questions")
 for question, answer in (
-        ("Why is my match score low?", "Open “Why this score” on the job. Skills count 45%, the role 25%, experience 20% and place 10%. "
+        ("Why is my match score low?", "Open “Pay, score and description” on the job. Skills count 45%, the role 25%, experience 20% and place 10%. "
                                        "It compares words with fixed rules, so it does not predict an interview."),
+        ("Why does a job say “Pay not disclosed”?", "The employer left the pay out of the post. Most employers in India do. The website never "
+                                                 "guesses it, so ask for the range in the first call."),
         ("Can it apply on Naukri or LinkedIn for me?", "No. Their terms restrict automation, and your account could be blocked. "
                                                        "It prepares everything, so applying there takes you a minute."),
         ("Which design should I choose?", "The Word file keeps your own design. The PDF designs have one column and plain text, which hiring "

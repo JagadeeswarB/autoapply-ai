@@ -29,6 +29,7 @@ with db.session() as s:
     application = s.get(db.Application, picked)
     events = [(event.at, event.text) for event in application.events]
     sources = {source.id: source for source in s.scalars(select(db.Source))}
+    all_jobs = list(s.scalars(select(db.Job)))
     waiting_for = autopilot.blockers(s, application)
 mode = db.get_setting("apply_mode")
 job, resume = application.job, application.resume
@@ -75,6 +76,21 @@ if application.submit_state == "unknown":
                 attempt(lambda: applications.settle_submit(picked, True), "Moved to Applied")
             if st.button("No, it was not sent"):
                 attempt(lambda: applications.settle_submit(picked, False), "You can apply yourself now")
+
+if approved and application.form_opened and not application.submit_state and not fill_task:
+    with st.container(border=True, key="card_opened"):
+        st.markdown(f"**Did you send this one?** You opened its form on {application.form_opened:%d %b at %H:%M}, and no confirmation "
+                    "was seen yet.")
+        with st.container(horizontal=True):
+            if st.button("Yes, I applied", type="primary"):
+                attempt(lambda: applications.set_status(picked, db.APPLIED, "Said by you"), "Moved to Applied")
+            if st.button("Not yet"):
+                attempt(lambda: applications.not_sent_yet(picked), "It stays approved")
+if application.status == db.APPLIED and application.proof.startswith(applications.SEEN):
+    with st.container(border=True, key="card_seen"):
+        st.markdown(f"**Marked as applied by itself.** Reason: {common.plain(application.proof.removeprefix(applications.SEEN))}")
+        if st.button("That is wrong, it was not sent"):
+            attempt(lambda: applications.set_status(picked, db.DRAFT), "Moved back to review")
 
 review, design_tab, letter_tab, answers_tab, job_tab, history = st.tabs(["Resume", "Design", "Cover letter", "Answers", "Job", "History"])
 
@@ -211,6 +227,8 @@ with answers_tab:
                 attempt(lambda: applications.save_answers(picked, values), "Answers saved")
 
 with job_tab:
+    common.pay_details(job, all_jobs)
+    st.markdown("**Match**")
     st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
     st.text(job.description)
 
@@ -276,7 +294,7 @@ else:
                  "from the Portals page, one button fills in most of the form.")
         with st.container(horizontal=True):
             for link in job.links[:6]:
-                st.link_button(f"{link.label} ↗", link.url)
+                st.link_button(f"{link.label} ↗", link.url, on_click=applications.form_opened, args=(picked,))
             if not job.links:
                 st.caption("No link was saved for this job. Search for it by title and company.")
         with st.expander("Copy your answers"):

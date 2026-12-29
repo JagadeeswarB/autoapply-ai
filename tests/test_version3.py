@@ -329,7 +329,7 @@ class ExtensionTests(Home):
         number = self.application()
         self.approve(number)
         code = extension.new_code()
-        site = Server(self, lambda method, path, body: (200, "text/html", FORM))
+        site = Server(self, lambda method, path, body: (200, "text/html", FORM if path == "/apply" else "<h1>Application received</h1>"))
         website = uvicorn.Server(uvicorn.Config(app.app._build_starlette_app(), host="127.0.0.1", port=0, log_level="error"))
         threading.Thread(target=website.run, daemon=True).start()
         self.addCleanup(lambda: setattr(website, "should_exit", True))
@@ -372,8 +372,13 @@ class ExtensionTests(Home):
             page.get_by_text("Filled in ").wait_for(timeout=30000)
             result = page.inner_text("#result")
             values = form.evaluate("[n.value, e.value, r.files[0].name, r.files[0].size, c.files[0].name, t.textContent, q.value, document.title]")
-            page.click("#applied")
-            page.get_by_text("marked as applied").wait_for()
+            form.wait_for_timeout(1500)
+            self.assertEqual(self.read(number).status, db.APPROVED)  # the form is still open
+            form.goto(site.address + "/done")
+            for _ in range(20):
+                form.wait_for_timeout(500)
+                if self.read(number).status == db.APPLIED:
+                    break
             context.close()
         size = (paths.OUTPUT_DIR / "Acme.docx").stat().st_size
         self.assertEqual(values, ["Sample Person", "sample@example.com", "Sample_Person_Resume.docx", size,
@@ -381,6 +386,7 @@ class ExtensionTests(Home):
         self.assertIn("Which shift suits you?", result)
         self.assertIn("I agree to the privacy policy", result)  # agreeing stays with the user
         self.assertEqual(self.read(number).status, db.APPLIED)
+        self.assertIn("Application received", self.read(number).proof)
         self.assertEqual(site.received, [])
 
 

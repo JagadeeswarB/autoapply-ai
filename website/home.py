@@ -22,6 +22,7 @@ with db.session() as s:
 can_search = companies or keys.get(keys.SERPAPI)
 
 unclear = [item for item in everything if item.submit_state == "unknown"]
+opened = [item for item in everything if item.status == db.APPROVED and item.form_opened and not item.submit_state]
 drafts = [item for item in everything if item.status == db.DRAFT and not item.submit_state]
 ready = [item for item in everything if item.status == db.APPROVED and not item.submit_state]
 due = [item for item in everything if item.status == db.APPLIED and item.follow_up_on and item.follow_up_on <= date.today()]
@@ -51,6 +52,9 @@ def open_interview(job_id):
 if unclear:
     now = ("Check one application", f"Submit was pressed for {unclear[0].job.title}, but the site did not confirm it.",
            "Check it", lambda: common.open_application(unclear[0].id))
+elif opened:
+    now = ("Did you send this application?", f"You opened the form for {opened[0].job.title} at {opened[0].job.company}.", "Answer",
+           lambda: common.open_application(opened[0].id))
 elif replies:
     now = (f"Read {number(replies, 'new reply', 'new replies')}",
            f"{replies[0].application.job.company}: {replies[0].subject[:120]}", "Read it", lambda: st.switch_page("replies.py"))

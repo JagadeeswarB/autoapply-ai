@@ -55,6 +55,8 @@ with st.form("settings"):
     daily = st.number_input("Most applications you can approve in a day", 1, 100,
                             db.get_setting("daily_application_limit"))
     follow = st.number_input("Days until a follow-up reminder", 1, 60, db.get_setting("follow_up_days"))
+    track = st.toggle("Mark an application as applied when the site or an email confirms it", db.get_setting("auto_track"),
+                      help="You can undo it on the application's page. When it is not sure, it asks you.")
     names = ["", *designs.DESIGNS]
     design = st.selectbox("Send new resumes as", names, names.index(db.get_setting("resume_design")),
                           format_func=lambda item: designs.DESIGNS.get(item, "Word file, in your own design"),
@@ -72,7 +74,7 @@ with st.form("settings"):
             st.error("The private address must start with https:// and end with .ts.net.")
         else:
             for key, value in (("search_time", search_time.strftime("%H:%M")), ("search_queries", titles),
-                               ("search_location", location.strip()), ("monthly_search_limit", int(monthly)),
+                               ("search_location", location.strip()), ("auto_track", track), ("monthly_search_limit", int(monthly)),
                                ("auto_prepare_min_score", int(least)),
                                ("daily_application_limit", int(daily)), ("follow_up_days", int(follow)),
                                ("resume_design", design),

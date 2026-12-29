@@ -2,7 +2,7 @@ import streamlit as st
 from sqlalchemy import select
 
 from agents import finder
-from services import applications, db, job_store, learning, llm, paths, profile
+from services import applications, db, job_store, learning, llm, paths, pay, profile
 from services.matching import skills_in
 from website import common
 
@@ -56,9 +56,10 @@ with db.session() as s:
 first, second, third = st.columns([3, 2, 2])
 words = first.text_input("Search", placeholder="Job ID, title, company or skill").lower().split()
 site = second.selectbox("Site", ["All sites"] + sorted({link.label for job in jobs for link in job.links}))
-order = third.selectbox("Sort by", ["Best match", "Newest"])
+order = third.selectbox("Sort by", ["Best match", "Newest", "Highest pay"])
 views = ["Open", "Saved", "Suspicious", "Hidden", "Closed"]
 view = st.segmented_control("Show", views, default=st.session_state.pop("jobs_view", "Open"), required=True)
+pay_only = st.toggle("Only jobs that state their pay")
 
 
 def wanted(job):
@@ -68,18 +69,29 @@ def wanted(job):
     elif job.state == "hidden" or job.closed != (view == "Closed") or view == "Saved" and job.state != "saved" \
             or view == "Suspicious" and not job.suspicious:
         return False
+    if pay_only and not pay.show(job):
+        return False
     if site != "All sites" and all(link.label != site for link in job.links):
         return False
     text = f"{job.code} {job.title} {job.company} {job.location} {job.description}".lower()
     return all(word in text for word in words)
 
 
+def yearly_rupees(job):
+    """For sorting only. Pay in another currency goes after pay in rupees, because no exchange rate is used."""
+    found = pay.stated(job)
+    yearly = found and found.yearly()
+    return 0 if not yearly else yearly[1] if found.currency == "INR" else 1
+
+
 shown = [job for job in jobs if wanted(job)]
 # Likely scams go last, however well they match.
-shown.sort(key=lambda job: (job.suspicious != "scam", *((job.score or 0, job.first_seen) if order == "Best match" else
-                                                        (job.first_seen, job.score or 0))), reverse=True)
+ORDERS = {"Best match": lambda job: (job.score or 0, job.first_seen), "Newest": lambda job: (job.first_seen, job.score or 0),
+          "Highest pay": lambda job: (yearly_rupees(job), job.score or 0)}
+shown.sort(key=lambda job: (job.suspicious != "scam", *ORDERS[order](job)), reverse=True)
 queued = {task.payload.get("job_id") for task in common.active_tasks() if task.kind == "prepare"}
-st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}. Green skills are in your resume. Orange ones are worth learning.")
+st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}. Green skills are in your resume. Orange ones are worth learning. "
+           f"{sum(bool(pay.show(job)) for job in shown)} of them state their pay.")
 if not shown:
     st.info("No jobs here. Change the filters, or add a job above.")
 
@@ -144,7 +156,8 @@ for job in shown[(number - 1) * PAGE_SIZE:number * PAGE_SIZE]:
                             st.rerun()
                         except ValueError as error:
                             st.error(str(error))
-        with st.expander("Why this score, and the description"):
+        with st.expander("Pay, score and description"):
+            common.pay_details(job, jobs)
             st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
             st.text(job.description or "No description was given.")
 if pages > 1:

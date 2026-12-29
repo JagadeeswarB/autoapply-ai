@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 
 from services import db, designs, paths, questions
 
+SEEN = "Noticed by itself: "  # how the proof of a status starts when the website moved it
 PRESSED = "The website pressed Submit"
 LETTER = "Cover note"  # the name under which the cover letter is kept with the answers
 CLOSED_FOR_EDITS = (db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN)
@@ -209,7 +210,7 @@ def approve(application_id, seen_fingerprint, by="you"):
         if approved_today(s) >= limit:
             raise ValueError(f"You reached your limit of {limit} applications today. Change it in Settings.")
         application.status, application.approved_fingerprint = db.APPROVED, current
-        application.approved_at, application.approved_by = datetime.now(), by
+        application.approved_at, application.approved_by, application.form_opened = datetime.now(), by, None
         if by == "you":
             application.hold = False
         _event(application, f"{'You' if by == 'you' else 'Your Auto apply setting'} approved this application with "
@@ -262,6 +263,34 @@ def settle_submit(application_id, was_sent):
         set_status(application_id, db.APPLIED, "Checked by you")
 
 
+def form_opened(application_id):
+    """The user is at the job's form, so the website later asks how it went, unless it notices that by itself."""
+    with db.session() as s:
+        application = s.get(db.Application, application_id)
+        if application and application.status == db.APPROVED and not application.submit_state:
+            application.form_opened = datetime.now()
+
+
+def not_sent_yet(application_id):
+    with db.session() as s:
+        s.get(db.Application, application_id).form_opened = None
+
+
+def confirm_sent(application_id, proof, applied_on=None):
+    """Move an approved application to Applied, because the site or an email clearly said that it arrived.
+
+    Returns False when it stays as it is: tracking is off, or the application changed since the approval.
+    """
+    with db.session() as s:
+        application = s.get(db.Application, application_id)
+        sure = db.get_setting("auto_track") and is_approved(application) and not application.submit_state
+        if not sure:
+            _event(application, proof)
+    if sure:
+        set_status(application_id, db.APPLIED, SEEN + proof, applied_on=applied_on)
+    return sure
+
+
 def recover_submits():
     """After a restart, a submit that was under way has an unknown result."""
     with db.session() as s:
@@ -289,7 +318,7 @@ def set_status(application_id, status, proof="", elsewhere=False, applied_on=Non
             application.applied_on = application.follow_up_on = None
         if status in (db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN):
             application.follow_up_on = None
-        application.status = status
+        application.status, application.form_opened = status, None
         if proof:
             application.proof = proof
         _event(application, f"Status: {status}" + (" (applied outside this website)" if elsewhere else ""))

@@ -57,7 +57,7 @@ Each search day uses one SerpApi search for each job title, and one for Naukri. 
 3. On the website, open **Portals** and press **Make a connection code**.
 4. Press the AutoApply icon in the browser and paste the code. If you use another port, change the address there too.
 
-The extension reads a page only when you press its button, and it talks only to the website on this computer. After an update, press the reload arrow on the extensions page.
+The extension reads a page only when you press its button. After it fills in a form, it also watches that one tab for the site's thank-you message, for up to two hours. It talks only to the website on this computer. After an update, press the reload arrow on the extensions page.
 
 ## Connect a mailbox
 
@@ -75,7 +75,7 @@ The Agents page shows the exact text to add to an MCP app, such as Claude Deskto
 {"mcpServers": {"autoapply": {"command": "<python>", "args": ["<folder>/mcp_server/autoapply_mcp.py"]}}}
 ```
 
-There are 21 tools, for finding jobs, checking spam, explaining a match, preparing an application, writing a letter, preparing an interview, listing replies, answering new questions, suggesting what to learn, tracking, and pausing agents. Approving, sending and turning on Auto apply are left out, so only you can do those. The app you connect can read your jobs, applications and answers.
+There are 22 tools, for finding jobs, checking spam, explaining a match, preparing an application, writing a letter, preparing an interview, listing replies, asking the career adviser, answering new questions, suggesting what to learn, tracking, and pausing agents. Approving, sending and turning on Auto apply are left out, so only you can do those. The app you connect can read your jobs, applications and answers.
 
 ## Update
 

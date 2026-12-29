@@ -34,6 +34,8 @@ AGENTS = [
           "school", True, ("learn",), "learn", ("suggest_learning", "make_study_plan")),
     Agent("Interview coach", "Prepares likely questions for a job, with examples from your own resume.",
           "forum", True, ("interview",), "interview", ("prepare_interview", "get_interview_questions")),
+    Agent("Career adviser", "Answers questions about offers, salary and interviews from notes with sources. The sums are done by code.",
+          "support_agent", True, (), "", ("ask_career_adviser",)),
     Agent("Reply reader", "Finds employers' answers in your mailbox, read-only, and suggests the new status.",
           "mark_email_read", False, ("mail",), "mail", ("list_replies",)),
     Agent("Tracker", "Records approvals, dates and follow-ups, and makes a daily backup.",

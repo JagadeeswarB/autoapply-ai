@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "mail_address": "",
     "mail_server": "",
     "extension_token": "",
+    "auto_track": True,
 }
 
 
@@ -135,6 +136,7 @@ class Application(Base):
     hold: Mapped[bool] = mapped_column(Boolean, default=False)  # never send this one automatically
     approved_by: Mapped[str] = mapped_column(String(10), default="")  # you, or auto
     design: Mapped[str] = mapped_column(String(20), default="")  # a PDF design, or empty for the Word file
+    form_opened: Mapped[datetime | None] = mapped_column(DateTime)  # the job's form was opened, and the result is not known yet
     created: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
     job: Mapped[Job] = relationship(lazy="joined")
@@ -194,6 +196,15 @@ class Reply(Base):
     application: Mapped["Application"] = relationship(lazy="joined")
 
 
+class Advice(Base):
+    """A question to the career adviser and its answer."""
+    __tablename__ = "advice"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[dict] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class Task(Base):
     __tablename__ = "tasks"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -233,7 +244,7 @@ NEW_COLUMNS = [
     ("applications", "submit_state", "VARCHAR(10) NOT NULL DEFAULT ''"),
     ("applications", "hold", "BOOLEAN NOT NULL DEFAULT 0"),
     ("applications", "approved_by", "VARCHAR(10) NOT NULL DEFAULT ''"),
-    ("applications", "design", "VARCHAR(20) NOT NULL DEFAULT ''"),
+    ("applications", "design", "VARCHAR(20) NOT NULL DEFAULT ''"), ("applications", "form_opened", "DATETIME"),
 ]
 
 

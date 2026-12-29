@@ -24,6 +24,7 @@ CONFIRMED = re.compile(r"application (was |has been |is )?(successfully )?(submi
 
 # The browser extension uses the same two files, so a form is read and filled in the same way everywhere.
 SCRIPTS = "\n".join((paths.CODE / "extension" / name).read_text(encoding="utf-8") for name in ("fields.js", "fill.js"))
+CONFIRM = "() => {" + (paths.CODE / "extension" / "confirm.js").read_text(encoding="utf-8") + "; return autoapplyConfirmed(); }"
 READ_FIELDS = "() => {" + SCRIPTS + "; return autoapplyFields(); }"
 
 
@@ -151,13 +152,23 @@ def _hand_over(application_id, browser, page, stop, done, left, progress, keep_o
             questions.note(label, choices)  # asked once on the website, for next time
     applications.add_event(application_id, message)
     progress(message)
-    confirmed, end = False, time.time() + keep_open
+    applications.form_opened(application_id)
+    before, seen, end = _confirmation(page), "", time.time() + keep_open
     while time.time() < end and browser.is_connected() and not page.is_closed():
-        page.wait_for_timeout(1000)
-        if not confirmed and page.url.split("?")[0].rstrip("/").endswith(("/thanks", "/confirmation")):
-            confirmed = True
-            applications.add_event(application_id, f"The site showed its thank-you page: {page.url}")
-    return "Window closed. If you pressed Submit, mark the application as applied."
+        page.wait_for_timeout(500)
+        if not seen and not before and (seen := _confirmation(page)):
+            sent = applications.confirm_sent(application_id, f"the site showed “{seen}” at {page.url.split('?')[0]}")
+            progress("The site confirmed it, so it is marked as applied. You can close the window." if sent else
+                     "The site showed a thank-you page. Open the application to record it.")
+    return "The site confirmed that your application arrived" if seen else "Window closed. Open the application to say whether you sent it."
+
+
+def _confirmation(page):
+    """The site's own words that the application arrived, or an empty text."""
+    try:
+        return page.evaluate(CONFIRM)
+    except BrowserError:
+        return ""  # the page is just changing, or the window was closed
 
 
 def _submit(application_id, page, stop, left, code, progress):

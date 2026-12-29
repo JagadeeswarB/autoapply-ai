@@ -114,7 +114,7 @@ class WholeRunTests(TempHome):
             run()
         with db.session() as s:
             s.get(db.Source, source_id).mode = "prepare"
-        self.assertIn("mark the application", run())
+        self.assertIn("say whether you sent it", run())
         with db.session() as s:
             application = s.get(db.Application, number)
             self.assertIn("Expected salary", application.events[-1].text)

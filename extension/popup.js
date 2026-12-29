@@ -1,4 +1,5 @@
 // The extension's window. It touches a page only after a button is pressed, and talks only to the website on this computer.
+// After it fills in a form, background.js follows that one tab until the site confirms the application.
 const $ = id => document.getElementById(id);
 let tab, state;
 
@@ -92,12 +93,15 @@ async function fill() {
   }
   const plan = await ask('answers', {application, fields: page.fields, required: page.required});
   show('Filling in the form…');
+  if (application) await chrome.storage.session.set({watch: {tab: tab.id, application, until: Date.now() + 2 * 60 * 60 * 1000}});
   const failed = await run(actions => autoapplyFill(actions), [plan.actions]);
+  if (application) await load(['confirm.js', 'watch.js']);
   const missed = plan.actions.filter(item => failed.includes(item.index)).map(item => item.label);
   const left = [...new Set([...plan.left, ...missed])];
   const count = plan.actions.length - missed.length;
   if (!count && !uploads.length && page.password) return show('This looks like a sign-in page. Sign in yourself, then try again on the form.', [], true);
   show(`Filled in ${count} ${count === 1 ? 'field' : 'fields'}. Check everything, then press Submit or Next yourself.`
+       + (application ? ' When the site confirms it, it is marked as applied.' : '')
        + (left.length ? ' Still needs you:' : ''), left.slice(0, 12));
 }
 

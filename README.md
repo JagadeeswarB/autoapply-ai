@@ -11,16 +11,19 @@ AutoApply AI is a job-search assistant that runs on your own computer. It finds 
 - **Finds jobs** each day through Google Jobs, Naukri posts in Google, and the public career pages of companies on Greenhouse, Lever or Ashby. You can also paste a job from any site.
 - **Gives every job an ID**, such as `AA-0012`. Its tailored resume, answers and progress are kept under that ID.
 - **Checks for spam**, such as fees, bank details or a job without an interview, and shows the reasons.
+- **Shows the pay** that a post states, or says "Pay not disclosed". It never guesses.
 - **Tailors your resume** for the best matches, up to the daily number you choose. A fact check rejects lines that add skills, numbers or claims you did not write. Your own resume file is never changed.
 - **Writes a cover letter** for each job from lines of your own resume. Every sentence is checked against its line.
 - **Makes PDFs** in three designs, or keeps the Word file in your own design.
 - **Prepares you for interviews** with likely questions, advice and matching lines from your resume.
-- **Finds employers' replies** in Gmail or another mailbox, read-only, and suggests the new status. You decide.
+- **Tracks applications by itself** when a job site or an email clearly confirms them. If it is not sure, it asks you.
+- **Finds employers' replies** in Gmail or another mailbox, read-only, and suggests the new status, such as Interview.
+- **Answers career questions** about offers, salary talks and interviews, from notes with sources. The sums are done by code, not by the AI.
 - **Fills in forms in your browser** with a small [extension](docs/SETUP.md#browser-extension) for Chrome and Edge. You press Submit.
 - **Suggests what to learn** from the skills that suitable jobs ask for and your resume lacks. It never adds them to your resume.
 - **Asks once** when a form has a new question, then remembers your answer.
 - **Lets you choose the AI**: Ollama on your computer (free and private), or your own Claude or ChatGPT API key.
-- **Has twelve agents**, one for each task. You can pause them on the website or control them from another AI app through [MCP](docs/SETUP.md#control-the-agents-through-mcp).
+- **Has thirteen agents**, one for each task. You can pause them on the website or control them from another AI app through [MCP](docs/SETUP.md#control-the-agents-through-mcp).
 
 ## Three ways to apply
 
@@ -63,6 +66,7 @@ flowchart LR
   H --> J[Track and find replies]
   I --> J
   J --> L[Prepare the interview]
+  J --> M[Advise on the offer]
   C --> K[Suggest what to learn]
 ```
 
@@ -76,9 +80,13 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 |---|---|
 | ![A tailored resume as a PDF in the Modern design](docs/images/design.png) | ![Likely interview questions with a line from the resume](docs/images/interview.png) |
 
-| What to learn next | On a phone |
+| Checking an offer | What to learn next |
 |---|---|
-| ![Study plan for a missing skill](docs/images/learn.png) | <img src="docs/images/phone.png" alt="Job list on a phone in dark mode" width="260"> |
+| ![The adviser's sums and advice for an offer](docs/images/adviser.png) | ![Study plan for a missing skill](docs/images/learn.png) |
+
+| On a phone |
+|---|
+| <img src="docs/images/phone.png" alt="Job list on a phone in dark mode" width="260"> |
 
 ## Documentation
 
@@ -88,7 +96,7 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 
 ## What has not been tested
 
-- Submitting on a real company's form. Semi and Auto apply and the extension were tested on made-up forms. Choosing from lists was also tried on a real Greenhouse form, without sending it.
+- Submitting on a real company's form. Semi and Auto apply and the extension were tested on made-up forms, and so was noticing a site's confirmation. Choosing from lists was also tried on a real Greenhouse form, without sending it.
 - The extension on a real Workday page, because that needs an account.
 - A real mailbox. Reading replies was tested against a pretend mail server.
 - Claude and ChatGPT with a real key. They were tested against a pretend server. Ollama was tested for real.
@@ -97,7 +105,7 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 
 ## Privacy
 
-Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi. With Claude or ChatGPT, job texts and resume lines go to that company. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
+Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi. With Claude or ChatGPT, job texts and resume lines go to that company. So do your questions to the Adviser, and your salary figures only if you allow it. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
 
 ## License
 
