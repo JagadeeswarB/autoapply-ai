@@ -17,7 +17,7 @@ AutoApply AI is a job-search assistant that runs on your own computer. It finds 
 - **Makes PDFs** in three designs, or keeps the Word file in your own design.
 - **Shows the likely interview rounds** after you apply. What pages report about that company, with links and dates, is kept apart from what is typical for the role. If nothing is found, it says so.
 - **Prepares you for interviews** with likely questions, advice and matching lines from your resume.
-- **Holds a mock interview.** It asks a question aloud, you answer by speaking or typing, and it comments on what you said and asks a follow-up. Speech becomes text on your computer.
+- **Holds a mock interview.** It asks a question aloud, you answer by speaking or typing, and it gives a mark out of 10 with the reason for every point, a plan for your next try, and a follow-up question. Speech becomes text on your computer.
 - **Helps you get hired faster.** It puts new, strong matches first, drafts referral requests and follow-ups for you to send, writes LinkedIn profile text from your resume, and shows which sites and roles get you interviews.
 - **Tracks applications by itself** when a job site or an email clearly confirms them. If it is not sure, it asks you.
 - **Finds employers' replies and job alerts** in Gmail or another mailbox, read-only. It suggests the new status, such as Interview, and adds suitable jobs from alert emails.
@@ -100,6 +100,7 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 ## What has not been tested
 
 - Submitting on a real company's form. Semi and Auto apply and the extension were tested on made-up forms, and so was noticing a site's confirmation. Choosing from lists was also tried on a real Greenhouse form, without sending it.
+- The marks of the mock interview against marks from real interviewers. They were checked with about 30 made-up answers only.
 - The mock interview with a real person's voice. It was tested with a computer voice, so it may mishear accents or a noisy room more often.
 - The extension on a real Workday page, because that needs an account.
 - A real mailbox. Reading replies and job alerts was tested against a pretend mail server and made-up emails. Real alert emails may be laid out differently, and then their jobs are left out.

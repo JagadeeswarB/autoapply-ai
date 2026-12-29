@@ -80,7 +80,20 @@ The page also gets likely questions, short advice and a matching line of your re
 4. Correct any word that was heard wrongly, then press **Get feedback**.
 5. Go to the next question, answer the follow-up, or try again. At the end you see a summary.
 
-The website counts length, pace and filler words itself. The AI model comments on the content, and can be wrong about technical points. It is told not to judge your accent, and there is no score. A recording is held in memory only while you are on its question, and is never saved. Your answers are kept as text until you delete them under **Earlier practice**. Use headphones or a quiet room for better results.
+The website counts length, pace and filler words itself. The AI model comments on the content, and can be wrong about technical points. It is told not to judge your accent. 
+
+**Marks.** Each answer gets a mark out of 10. A fixed guide says what counts:
+
+| Question | What gives points |
+|---|---|
+| A story from work | Answers the question 3, the situation 1, what you did 2, the result 2, length 1, easy to follow 1 |
+| Technical | Answers the question 3, real use 2, how or why 2, result or limit 1, length 1, easy to follow 1 |
+| About you | Answers the question 3, your background 2, link to this job 2, your aim 1, length 1, easy to follow 1 |
+| A fact, such as notice period | Answers the question 3, a clear answer 4, reason or room to move 1, length 1, easy to follow 1 |
+
+An answer that only partly answers the question gets 6 at most, and one that misses it gets 2 at most. The page shows the sentence that earned each point, what would raise the mark, and a plan for your next try. The marks show how complete an answer is. They do not check if a technical point is correct, and they cannot predict a real interview.
+
+A recording is held in memory only while you are on its question, and is never saved. Your answers are kept as text until you delete them under **Earlier practice**. Use headphones or a quiet room for better results.
 
 ## Get hired faster
 

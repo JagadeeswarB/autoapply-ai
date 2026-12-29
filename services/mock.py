@@ -8,7 +8,7 @@ from collections import Counter
 
 from sqlalchemy import select
 
-from services import adviser, db, gaps, interview, llm, profile
+from services import adviser, db, gaps, interview, llm, marks, profile
 from services.matching import skills_in
 from services.resume_validator import stems
 
@@ -109,12 +109,12 @@ def measure(text, seconds=0):
             "me": len(re.findall(r"\bI\b", text)), "we": len(re.findall(r"\b(we|our)\b", text, re.I))}
 
 
-def remarks(count, story=False, honest=False):
+def remarks(count, story=False, honest=False, least=50):
     """Plain advice from the counts."""
     rows = ["You said plainly that you do not know this, which is honest. Then add the closest thing you have really done, and how you would learn the rest."] if honest else []
     length = f"about {count['seconds']} seconds" if count["seconds"] else f"{count['words']} words"
-    if count["words"] < 40:
-        rows.append(f"Short: {length}. Add one real example.")
+    if count["words"] < least:
+        rows.append(f"Short: {length}. " + ("Add one real example." if least > 10 else "Use one or two full sentences."))
     elif count["words"] > 330 or count["seconds"] > 150:
         rows.append(f"Long: {length}. Aim for under two minutes, and say the main point first.")
     else:
@@ -162,7 +162,7 @@ def answer(number, question, text, seconds=0, follow_up=False):
     asked = next((item for item in row.questions if item["question"] == question), {"points": [], "question": question})
     count = measure(text, seconds)
     story = asked["points"] == STORY_POINTS or bool(re.search(r"tell me about a|challeng|project|built", question, re.I))
-    turn = {"question": question, "answer": text, "count": count, "remarks": remarks(count, story, count["words"] < 40 and bool(HONEST.search(text.replace("’", "'")))), "follow_up": follow_up, "points": asked["points"]}
+    turn = {"question": question, "answer": text, "count": count, "remarks": remarks(count, story, count["words"] < 40 and bool(HONEST.search(text.replace("’", "'"))), marks.short(marks.kind_of(question))), "follow_up": follow_up, "points": asked["points"]}
     resume = profile.resume_text()
     try:
         found = llm.ask_json(SYSTEM, f"The job: {job.title}\n" + (f"A good answer: {' '.join(asked['points'])}\n" if asked["points"] else "")
@@ -170,6 +170,7 @@ def answer(number, question, text, seconds=0, follow_up=False):
         turn["feedback"] = _checked(found, question, text, resume)
     except (ValueError, RuntimeError, KeyError, TypeError):
         turn["feedback"] = None  # the counts still help when the model does not answer
+    turn["marks"] = marks.give(question, text, count, job.title)
     if follow_up and turn["feedback"]:
         turn["feedback"]["follow_up"] = ""  # one follow-up for each question
     with db.session() as s:
@@ -180,7 +181,7 @@ def answer(number, question, text, seconds=0, follow_up=False):
 
 
 def summary(row):
-    """[(heading, [lines])] for the whole practice. There is no score, because none would mean anything."""
+    """[(heading, [lines])] for the whole practice."""
     turns = row.turns
     if not turns:
         return []
@@ -192,8 +193,10 @@ def summary(row):
         lines.append(f"Your pace was about {sum(count['pace'] for count in spoken) // len(spoken)} words a minute.")
     if fillers:
         lines.append("Filler words: " + ", ".join(f"{name} {number}" for name, number in fillers.most_common()) + ".")
-    short = [turn["question"] for turn in turns if turn["count"]["words"] < 40]
+    short = [turn["question"] for turn in turns if any(remark.startswith("Short") for remark in turn["remarks"])]
     bare = [turn["question"] for turn in turns if any(remark.startswith("No figure") for remark in turn["remarks"])]
-    again = list(dict.fromkeys(short + bare))
+    low = sorted((turn for turn in turns if turn.get("marks") and turn["marks"]["mark"] < 6), key=lambda turn: turn["marks"]["mark"])
+    again = list(dict.fromkeys([turn["question"] for turn in low] + short + bare))
+    raise_it = [f"{name}: {advice}" for name, _, advice in marks.weakest(turns)[:3]]
     good = [turn["feedback"]["good"] for turn in turns if turn["feedback"] and turn["feedback"]["good"]]
-    return [(name, rows) for name, rows in (("In numbers", lines), ("What worked", good[:4]), ("Practise these again", again[:4])) if rows]
+    return [(name, rows) for name, rows in (("In numbers", lines), ("What worked", good[:4]), ("What would raise your marks most", raise_it), ("Practise these again", again[:4])) if rows]

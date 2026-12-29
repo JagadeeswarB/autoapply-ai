@@ -3,7 +3,7 @@ import hashlib
 import streamlit as st
 from sqlalchemy import select
 
-from services import db, llm, mock, voice
+from services import db, llm, marks, mock, voice
 from website import common
 
 SPEAK_CSS = """
@@ -55,13 +55,39 @@ def move(index, follow=""):
     state["mock_index"], state["mock_follow"] = index, follow
 
 
+def number(value):
+    return f"{value:g}"
+
+
+def show_marks(found):
+    """The mark, why each part got its points, and a plan for the next try made from the person's own words."""
+    st.markdown(f"### {number(found['mark'])} out of 10  \n{marks.level(found['mark'])}")
+    common.bar(found["mark"], 10)
+    if found.get("most"):
+        st.caption(f"An answer that {'only partly answers' if found['most'] > 2 else 'does not answer'} the question gets {found['most']} at most.")
+    for part in found["parts"]:
+        line = f"**{part['name']}: {number(part['got'])} of {part['of']}**"
+        if part["said"]:
+            line += f"  \nYou said: “{common.plain(part['said'])}”"
+        if part["raise"]:
+            line += f"  \nTo raise it: {common.plain(part['raise'])}"
+        st.markdown(line)
+    if any(part["got"] < part["of"] for part in found["parts"]):
+        with st.expander("A plan for your next try"):
+            first = found["parts"][0]["raise"]
+            st.markdown((f"{common.plain(first)}\n\n" if first else "") + "\n".join(f"{place}. **{step['name']}:** " + (f"keep “{common.plain(step['said'])}”" if step["said"] else
+                                  f"“{step['opening']} …” Finish this with something true from your own work.") for place, step in enumerate(found["plan"], 1)))
+
+
 def show_turn(turn):
     """The feedback on one answer."""
     found = turn["feedback"]
+    if turn.get("marks"):
+        show_marks(turn["marks"])
     if found and found["good"]:
         st.markdown(f"**What worked:** {common.plain(found['good'])}")
     if found and found["missing"]:
-        st.markdown("**What was missing**\n" + "\n".join(f"- {common.plain(point)}" for point in found["missing"]))
+        st.markdown("**What you could add**\n" + "\n".join(f"- {common.plain(point)}" for point in found["missing"]))
     if found and found["better"]:
         st.markdown(f"**How to say it better:** {common.plain(found['better'])}")
     if not found:
@@ -145,6 +171,11 @@ def open_again(row):
 
 
 def show_summary(row):
+    total = marks.overall(row.turns)
+    if total is not None:
+        st.markdown(f"### {number(total)} out of 10 on average  \n{marks.level(total)}")
+        common.bar(total, 10)
+        st.markdown("\n".join(f"- {number(turn['marks']['mark'])} of 10: {common.plain(turn['question'])}" for turn in row.turns if turn.get("marks")))
     for heading, lines in mock.summary(row):
         st.markdown(f"**{heading}**\n" + "\n".join(f"- {common.plain(line)}" for line in lines))
     for turn in row.turns:
@@ -214,7 +245,8 @@ def interview(row):
         show_turn(turn)
         with st.expander("Your answer"):
             st.text(turn["answer"])
-    st.caption("Comments on the content come from an AI model and can be wrong, above all on technical points. Check those yourself.")
+    st.caption("The marks are practice guidance. They look at how complete your answer is, not at your voice or accent, and they do not check if a technical point is correct. The "
+               "comments come from an AI model and can be wrong.")
     asked = turn["feedback"]["follow_up"] if turn["feedback"] else ""
     if asked:
         st.markdown(f"**They might ask next:** {common.plain(asked)}")
@@ -252,7 +284,7 @@ elif finished and finished.turns:
         state.pop("mock_done")
         st.rerun()
     show_summary(finished)
-    st.caption("There is no score, because a practice cannot predict a real interview.")
+    st.caption("The marks are practice guidance. They cannot predict a real interview.")
 else:
     state.pop("mock_done", None)
     choose()

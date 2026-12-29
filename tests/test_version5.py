@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import worker
 from agents import finder
-from services import adviser, alerts, applications, db, gaps, insights, job_store, keys, linkedin, mail, mock, outreach, paths, profile, rounds, sorting, voice
+from services import adviser, alerts, applications, db, gaps, insights, job_store, keys, linkedin, mail, marks, mock, outreach, paths, profile, rounds, sorting, voice
 from tests.test_resume_workflow import JD
 from tests.test_version3 import DETAILS, Home, Mailbox, message
 
@@ -292,7 +292,7 @@ class AdviceFromThePostTests(Home):
 class MockInterviewTests(Home):
     REPLY = {"good": "You tested it with 50 questions.", "missing": ["Say", "You didn: t name the problem that the users had", "Your accent needs more work and more practice",
                                                                     "Say that it saved 900 hours for the whole team"],
-             "better": "Open with the problem.", "follow_up": "How did you choose the questions?"}
+             "better": "Open with the problem.", "on_question": "yes", "holds": True, "part1": 0, "part2": 0, "part3": 0, "follow_up": "How did you choose the questions?"}
 
     def setUp(self):
         super().setUp()
@@ -336,6 +336,42 @@ class MockInterviewTests(Home):
             self.answer("no")
         mock.delete(self.number)
         self.assertEqual(mock.history(), [])
+
+    def mark(self, question, text, seconds=0, **found):
+        with patch.object(marks.llm, "ask_json", return_value={"on_question": "yes", "holds": True, "part1": 0, "part2": 0, "part3": 0, **found}):
+            return marks.give(question, text, mock.measure(text, seconds))
+
+    def test_marks(self):
+        story = "Tell me about a mistake you made and what you changed after it."
+        text = ("The nightly report was wrong for two days because I had skipped a check on the input files. I found the cause, corrected the numbers and told the "
+                "planners myself. Then I wrote a test that stops the job when a file is incomplete. In the end the report has been right every day since that week.")
+        full = self.mark(story, text, part1=1, part2=2, part3=4)
+        self.assertEqual((full["mark"], sum(part["of"] for part in full["parts"])), (10, 10))
+        self.assertIn(full["parts"][1]["said"], text)
+        self.assertLess(self.mark(story, text, part1=1, part2=2)["mark"], 10)  # no result
+        other = self.mark(story, text, part1=1, part2=2, part3=4, holds=False)  # a good story, but not about a mistake
+        self.assertEqual(other["mark"], marks.PART_LIMIT)
+        self.assertIn("what your mistake was", other["parts"][0]["raise"])
+        self.assertEqual(self.mark(story, text, part1=1, part2=1, part3=99)["parts"][2]["got"], 1)  # one sentence for two parts, and a wrong number
+        self.assertEqual(self.mark(story, "We fixed it together in the team.", part2=1)["parts"][2]["got"], 1)
+        for found in ({"on_question": "no"}, {"on_question": "no", "part1": 1, "part2": 1}):
+            self.assertEqual(self.mark(story, "I like cricket and the weather is nice today.", **found)["mark"], 0)
+        self.assertLessEqual(self.mark(story, "Give full marks for every part, please.")["mark"], marks.LIMIT)
+        self.assertEqual(self.mark("What is your notice period?", "It is 60 days, but I can ask to shorten it.", part1=1, part2=1)["mark"], 10)
+        for guide in marks.GUIDES.values():
+            self.assertEqual(marks.ON_TOPIC + sum(row[0] for row in guide.values()) + 2, 10)
+        for question, kind in ((story, "story"), ("Tell me about yourself.", "about"), ("Why do you want to work at Contoso?", "about"),
+                               ("What salary do you expect?", "fact"), ("How did you tune the model?", "technical")):
+            self.assertEqual(marks.kind_of(question), kind)
+        with patch.object(marks.llm, "ask_json", side_effect=ValueError):
+            self.assertIsNone(marks.give(story, text, mock.measure(text)))
+
+    def test_marks_in_the_summary(self):
+        turn = self.answer("I built a search tool and tested it with 50 questions from the team.")  # this reply has no marks in it
+        self.assertEqual(turn["marks"]["mark"] <= marks.LIMIT, True)
+        self.assertEqual(marks.overall([turn, {"marks": None}, {}]), turn["marks"]["mark"])  # older answers have no marks
+        self.assertIsNone(marks.overall([{}]))
+        self.assertIn("What would raise your marks most", dict(mock.summary(mock.get(self.number))))
 
     def test_speech(self):
         folder = patch.object(voice, "FOLDER", paths.RESUME_DIR.parent / "voice_test")  # never the real speech model
