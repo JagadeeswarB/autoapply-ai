@@ -45,6 +45,7 @@ DEFAULT_SETTINGS = {
     "mail_alerts": True,
     "alerts_read": [],
     "auto_rounds": True,
+    "voice_model": "",  # the speech model for the mock interview, once it is downloaded
 }
 
 
@@ -206,6 +207,18 @@ class Reply(Base):
     at: Mapped[datetime] = mapped_column(DateTime)
     state: Mapped[str] = mapped_column(String(10), default="new")  # new, accepted, ignored
     application: Mapped["Application"] = relationship(lazy="joined")
+
+
+class MockInterview(Base):
+    """One practice interview: its questions, and the answers with their feedback. Recordings are never kept."""
+    __tablename__ = "mock_interviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="mixed")
+    questions: Mapped[list] = mapped_column(JSON, default=list)
+    turns: Mapped[list] = mapped_column(JSON, default=list)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class Advice(Base):

@@ -72,6 +72,16 @@ The search is done once for each company, and only if the month still has search
 
 The page also gets likely questions, short advice and a matching line of your resume. Write your own short answers and practise them. The questions are guesses by the AI model.
 
+## Practise in a mock interview
+
+1. Open **Mock interview**, choose a job, a round and the number of questions, and press **Start the interview**.
+2. Your browser reads the question aloud, with a voice that is on your device.
+3. Press the microphone and answer, or type. The first time, press **Download and set up** to get the free speech model. You can delete it on the same page.
+4. Correct any word that was heard wrongly, then press **Get feedback**.
+5. Go to the next question, answer the follow-up, or try again. At the end you see a summary.
+
+The website counts length, pace and filler words itself. The AI model comments on the content, and can be wrong about technical points. It is told not to judge your accent, and there is no score. A recording is held in memory only while you are on its question, and is never saved. Your answers are kept as text until you delete them under **Earlier practice**. Use headphones or a quiet room for better results.
+
 ## Get hired faster
 
 This page brings four things together:

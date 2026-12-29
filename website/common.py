@@ -13,7 +13,7 @@ STATUS_COLOURS = {db.DRAFT: "orange", db.APPROVED: "blue", db.APPLIED: "green", 
                   db.OFFER: "green", db.REJECTED: "gray", db.WITHDRAWN: "gray"}
 TASK_NAMES = {"search": "Job search", "source": "Career page check", "prepare": "Prepare application",
               "fill": "Fill in form", "backup": "Backup", "learn": "Study plan",
-              "letter": "Cover letter", "interview": "Interview questions", "rounds": "Interview rounds", "mail": "Reply check"}
+              "letter": "Cover letter", "interview": "Interview questions", "rounds": "Interview rounds", "voice": "Speech set-up", "mail": "Reply check"}
 MODES = {
     db.MANUAL: ("Manual apply", "The website prepares everything. You open the job and apply there yourself."),
     db.SEMI: ("Semi apply", "After you approve, the website fills in Lever, Ashby and Greenhouse forms in a window. You "

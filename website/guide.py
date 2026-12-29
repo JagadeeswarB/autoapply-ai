@@ -28,7 +28,7 @@ for title, text in (
                        "apply strong matches on Lever and Ashby are sent for you."),
         ("It is followed", "It moves to Applied by itself when the site or an email clearly confirms it. The Tracker reminds you to follow up. Replies finds employers' emails, if you "
                            "connect your mailbox."),
-        ("You prepare", "Interview shows the likely rounds and questions for the job. Get hired faster has messages to send and text for LinkedIn. Adviser helps with an offer or a salary talk. Learn shows which skills your best matches ask for.")):
+        ("You prepare", "Interview shows the likely rounds and questions for the job. Mock interview lets you practise them aloud. Get hired faster has messages to send and text for LinkedIn. Adviser helps with an offer or a salary talk. Learn shows which skills your best matches ask for.")):
     st.markdown(f"**{title}.** {text}")
 
 st.subheader("Common questions")

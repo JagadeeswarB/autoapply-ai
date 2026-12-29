@@ -17,6 +17,7 @@ AutoApply AI is a job-search assistant that runs on your own computer. It finds 
 - **Makes PDFs** in three designs, or keeps the Word file in your own design.
 - **Shows the likely interview rounds** after you apply. What pages report about that company, with links and dates, is kept apart from what is typical for the role. If nothing is found, it says so.
 - **Prepares you for interviews** with likely questions, advice and matching lines from your resume.
+- **Holds a mock interview.** It asks a question aloud, you answer by speaking or typing, and it comments on what you said and asks a follow-up. Speech becomes text on your computer.
 - **Helps you get hired faster.** It puts new, strong matches first, drafts referral requests and follow-ups for you to send, writes LinkedIn profile text from your resume, and shows which sites and roles get you interviews.
 - **Tracks applications by itself** when a job site or an email clearly confirms them. If it is not sure, it asks you.
 - **Finds employers' replies and job alerts** in Gmail or another mailbox, read-only. It suggests the new status, such as Interview, and adds suitable jobs from alert emails.
@@ -86,9 +87,9 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 |---|---|
 | ![The adviser's sums and advice for an offer](docs/images/adviser.png) | ![Study plan for a missing skill](docs/images/learn.png) |
 
-| Interview rounds | On a phone |
+| Mock interview | On a phone |
 |---|---|
-| ![Interview rounds reported for a company, with sources](docs/images/rounds.png) | <img src="docs/images/phone.png" alt="Home on a phone with the nearest jobs as a list" width="260"> |
+| ![Feedback on an answer in the mock interview](docs/images/mock.png) | <img src="docs/images/phone.png" alt="Home on a phone with the nearest jobs as a list" width="260"> |
 
 ## Documentation
 
@@ -99,6 +100,7 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 ## What has not been tested
 
 - Submitting on a real company's form. Semi and Auto apply and the extension were tested on made-up forms, and so was noticing a site's confirmation. Choosing from lists was also tried on a real Greenhouse form, without sending it.
+- The mock interview with a real person's voice. It was tested with a computer voice, so it may mishear accents or a noisy room more often.
 - The extension on a real Workday page, because that needs an account.
 - A real mailbox. Reading replies and job alerts was tested against a pretend mail server and made-up emails. Real alert emails may be laid out differently, and then their jobs are left out.
 - Claude and ChatGPT with a real key. They were tested against a pretend server. Ollama was tested for real.
@@ -107,7 +109,7 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 
 ## Privacy
 
-Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi, and looking up interview rounds sends a company name and a role. With Claude or ChatGPT, job texts and resume lines go to that company. So do your questions to the Adviser, and your salary figures only if you allow it. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
+Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi, and looking up interview rounds sends a company name and a role. With Claude or ChatGPT, job texts and resume lines go to that company. So do your questions to the Adviser, and your salary figures only if you allow it. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. In the mock interview, recordings stay on your computer and are never saved. The text of your answers goes to the AI you chose. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
 
 ## License
 

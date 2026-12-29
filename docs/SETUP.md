@@ -59,6 +59,10 @@ Each search day uses one SerpApi search for each job title, and one for Naukri. 
 
 The extension reads a page only when you press its button. After it fills in a form, it also watches that one tab for the site's thank-you message, for up to two hours. It talks only to the website on this computer. After an update, press the reload arrow on the extensions page.
 
+## Speaking in the mock interview
+
+Press **Download and set up** on the Mock interview page. It downloads [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and a Whisper speech model, both under the MIT license, to `data/voice`. That is about 800 MB with the larger model and 450 MB with the smaller one. Your Python environment is not changed. The browser must be allowed to use the microphone, which works only on `localhost` or an HTTPS address. On the computer described above, a 33-second answer took about 15 seconds to become text.
+
 ## Connect a mailbox
 
 1. Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) in your Google Account.

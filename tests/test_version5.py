@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import worker
 from agents import finder
-from services import adviser, alerts, applications, db, gaps, insights, job_store, keys, linkedin, mail, outreach, profile, rounds, sorting
+from services import adviser, alerts, applications, db, gaps, insights, job_store, keys, linkedin, mail, mock, outreach, paths, profile, rounds, sorting, voice
 from tests.test_resume_workflow import JD
 from tests.test_version3 import DETAILS, Home, Mailbox, message
 
@@ -287,3 +287,76 @@ class AdviceFromThePostTests(Home):
         found, _ = self.ask("What is a normal day like in this team?", reply)
         self.assertEqual((found["answer"], found["say"], found["dropped"]), ("Read about the team.", "", 3))
         self.assertIn("Thank you for the offer", self.ask("How do I negotiate a higher package?", {"answer": "Ask once.", "say": ""}, job=False)[0]["say"])
+
+
+class MockInterviewTests(Home):
+    REPLY = {"good": "You tested it with 50 questions.", "missing": ["Say", "You didn: t name the problem that the users had", "Your accent needs more work and more practice",
+                                                                    "Say that it saved 900 hours for the whole team"],
+             "better": "Open with the problem.", "follow_up": "How did you choose the questions?"}
+
+    def setUp(self):
+        super().setUp()
+        self.job = self.read(self.application()).job
+        self.number = mock.start(self.job.id, "mixed", 5)
+
+    def answer(self, text, seconds=0, follow_up=False, **reply):
+        question = "How did you choose the questions?" if follow_up else mock.get(self.number).questions[0]["question"]
+        with patch.object(mock.llm, "ask_json", return_value={**self.REPLY, **reply}):
+            return mock.answer(self.number, question, text, seconds, follow_up)
+
+    def test_every_round_has_its_questions(self):
+        for kind in mock.KINDS:
+            for count in (3, 5, 8):
+                found = [item["question"] for item in mock.questions(self.job, kind, count)]
+                self.assertEqual((len(found), len(set(found))), (count, count), (kind, found))
+        with self.assertRaises(ValueError):
+            mock.start(self.job.id, "other")
+
+    def test_counts(self):
+        count = mock.measure("Um, so we built it, uh, and basically we tested it with fifty questions. I like it.", 20)
+        self.assertEqual(count["fillers"], {"um or uh": 2, "basically": 1})
+        self.assertEqual((count["we"], count["me"], count["figure"]), (2, 1, True))
+        self.assertEqual(mock.measure("hello there")["pace"], 0)
+        self.assertTrue(mock.remarks(mock.measure("word " * 100, 20))[1].startswith("Fast: 300"))
+        self.assertTrue(mock.remarks(mock.measure("word " * 400))[0].startswith("Long"))
+
+    def test_feedback_is_checked(self):
+        turn = self.answer("I built a search tool and tested it with 50 questions from the team.", 12)
+        self.assertEqual(turn["feedback"]["missing"], ["You didn't name the problem that the users had"])
+        self.assertIn("50 questions", turn["feedback"]["good"])
+        self.assertTrue(turn["feedback"]["follow_up"])
+        self.assertEqual(self.answer("Nothing much, sorry about that.")["feedback"]["good"], "")  # praise for something not said
+        self.assertEqual(len(mock.get(self.number).turns), 1)  # a second try replaces the first
+        self.assertEqual(self.answer("I took them from real users.", follow_up=True)["feedback"]["follow_up"], "")
+        self.assertIn("honest", self.answer("I don't know this one, I never used it.")["remarks"][0])
+        self.assertEqual(mock.summary(mock.get(self.number))[0][0], "In numbers")
+        with patch.object(mock.llm, "ask_json", side_effect=mock.llm.NotReady("off")):
+            self.assertIsNone(mock.answer(self.number, "Anything?", "It still counts my words.")["feedback"])
+        with self.assertRaises(ValueError):
+            self.answer("no")
+        mock.delete(self.number)
+        self.assertEqual(mock.history(), [])
+
+    def test_speech(self):
+        folder = patch.object(voice, "FOLDER", paths.RESUME_DIR.parent / "voice_test")  # never the real speech model
+        folder.start()
+        self.addCleanup(folder.stop)
+        self.assertEqual(voice.model(), "")
+        with self.assertRaises(ValueError):
+            voice.hear(b"sound")
+        with self.assertRaises(ValueError):
+            voice.set_up("../other")
+        for name in ("packages", "base.en"):
+            (voice.FOLDER / name).mkdir(parents=True)
+            (voice.FOLDER / name / "done").touch()
+        self.addCleanup(voice.remove)
+        self.assertEqual(voice.model(), "base.en")
+        reply = lambda text: patch.object(voice.subprocess, "run", return_value=type("Done", (), {"stdout": text})())
+        with reply(b'{"text": " Hello there. ", "seconds": 3.0}') as run:
+            self.assertEqual(voice.hear(b"sound", ["Python"]), ("Hello there.", 3.0))
+            self.assertTrue(run.call_args.kwargs["input"].endswith(b"Python.sound"))
+        for bad, error in ((b"", RuntimeError), (b'{"text": " ", "seconds": 3}', ValueError), (b'{"text": "a", "seconds": 900}', ValueError)):
+            with reply(bad), self.assertRaises(error):
+                voice.hear(b"sound")
+        voice.remove()
+        self.assertEqual(voice.model(), "")

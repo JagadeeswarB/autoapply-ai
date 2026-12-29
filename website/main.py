@@ -36,6 +36,7 @@ page = st.navigation({
                   st.Page("tracker.py", title="Tracker", icon=":material/checklist:"),
                   st.Page("replies.py", title="Replies", icon=":material/mark_email_read:"),
                   st.Page("interview_page.py", title="Interview", icon=":material/forum:"),
+                  st.Page("mock_page.py", title="Mock interview", icon=":material/mic:"),
                   st.Page("adviser_page.py", title="Adviser", icon=":material/support_agent:"),
                   st.Page("faster_page.py", title="Get hired faster", icon=":material/bolt:"),
                   st.Page("learn.py", title="Learn", icon=":material/school:")],

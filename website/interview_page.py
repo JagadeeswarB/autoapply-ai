@@ -87,6 +87,7 @@ if prep is None:
         make("Prepare questions")
     st.stop()
 
+st.page_link("mock_page.py", label="Practise these questions aloud in a mock interview", icon=":material/mic:")
 st.subheader("The questions")
 done = sum(bool(prep.notes.get(item["question"])) for item in prep.questions)
 st.markdown(f"**{done} of {len(prep.questions)}** answers written")

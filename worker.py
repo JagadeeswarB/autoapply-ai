@@ -11,7 +11,7 @@ from datetime import datetime
 from sqlalchemy import select, update
 
 from agents import finder, letter, preparer, tailor
-from services import applications, autopilot, backup, db, interview, job_store, learning, mail, paths, rounds, single
+from services import applications, autopilot, backup, db, interview, job_store, learning, mail, paths, rounds, single, voice
 
 ALREADY_RUNNING = 3
 log = logging.getLogger("worker")
@@ -105,6 +105,10 @@ def run_rounds(task_id, payload, progress):
     return rounds.look_up(payload["job_id"], not payload.get("asked"), progress, payload.get("name", ""))
 
 
+def run_voice(task_id, payload, progress):
+    return voice.set_up(payload["model"], progress)
+
+
 def run_mail(task_id, payload, progress):
     return mail.check(progress)
 
@@ -115,7 +119,7 @@ def run_backup(task_id, payload, progress):
 
 HANDLERS = {"search": run_search, "source": run_source, "prepare": run_prepare, "fill": run_fill,
             "backup": run_backup, "learn": run_learn,
-            "letter": run_letter, "interview": run_interview, "rounds": run_rounds, "mail": run_mail}
+            "letter": run_letter, "interview": run_interview, "rounds": run_rounds, "voice": run_voice, "mail": run_mail}
 # These can safely run again after a restart. A form must never be opened twice by itself.
 REPEATABLE = {"search", "source", "prepare", "backup", "learn", "letter", "interview", "mail"}  # looking up rounds costs a search, so it is not repeated
 

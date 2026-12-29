@@ -43,7 +43,7 @@ flowchart LR
 | Cover letter writer | `agents/letter.py` | Yes |
 | Form filler | `agents/filler.py`, `agents/form_answers.py`, `services/autopilot.py` | No |
 | Learning coach | `services/learning.py` | Yes, for study plans |
-| Interview coach | `services/interview.py`, `services/rounds.py` | Yes, but not for the rounds |
+| Interview coach | `services/interview.py`, `services/rounds.py`, `services/mock.py`, `services/voice.py` | Yes, but not for the rounds |
 | Career adviser | `services/adviser.py`, `services/direct.py`, `services/gaps.py`, `services/pay.py` | Yes, but not for the sums |
 | Reply reader | `services/mail.py`, `services/alerts.py` | No |
 | Tracker | `services/applications.py`, `services/outreach.py`, `services/insights.py`, `services/backup.py` | No |
@@ -91,9 +91,13 @@ For other questions, the adviser finds notes by shared words, where rare words c
 
 One dark look called Night radar. The colours are in `.streamlit/config.toml` and `website/common.py`. `website/radar.py` draws the map on Home: distance is the match score, and the angle only keeps the names apart. On a phone a list replaces it.
 
+## The mock interview
+
+`services/voice.py` starts `services/hear.py` in a process of its own for each recording, so the speech model and the language model do not stay in memory together for long. The sound goes in through a pipe and is not written to the disk. `services/mock.py` counts length, pace and filler words with code. The model's comments are checked: praise must name something that was said, figures must come from the answer, and comments about voice, accent or personality are dropped. The question is spoken by the browser, only with a voice that is on the device.
+
 ## Data
 
-Everything is in `data/autoapply.db`. Main tables: `jobs`, `job_links`, `sources`, `resumes`, `applications`, `application_events`, `saved_answers`, `learning`, `interview_prep`, `company_rounds`, `replies`, `advice`, `tasks`, `settings` and `login_sessions`. SQLAlchemy is used, so moving to PostgreSQL later is possible.
+Everything is in `data/autoapply.db`. Main tables: `jobs`, `job_links`, `sources`, `resumes`, `applications`, `application_events`, `saved_answers`, `learning`, `interview_prep`, `company_rounds`, `mock_interviews`, `replies`, `advice`, `tasks`, `settings` and `login_sessions`. SQLAlchemy is used, so moving to PostgreSQL later is possible.
 
 After a restart, an interrupted search or resume task runs again once. Form filling never restarts by itself.
 
