@@ -83,7 +83,9 @@ This page brings four things together:
 
 ## Ask the Adviser
 
-**Adviser** answers questions such as "How do I ask for more?" or "What do I say when HR asks my expected salary?". It looks up short notes based on published career guides, adds your own facts, and gives both to your AI model. Each answer links to the guides.
+Choose a job under **About** first if your question is about one job. The website compares the post with your resume by fixed rules for questions such as "What skills do I need?", "Give me a study plan for 3 days", "Is this a good fit?", "How can I improve my resume?" and "What will they ask me?". It counts words, so it can miss a skill that is described in another way. A study plan gives each day two topics at most, tasks, and something to have ready at the end. The AI model suggests the tasks. Ask for a message to a recruiter, and you get a draft to send yourself.
+
+For other questions, such as "How do I ask for more?" or "What do I say when HR asks my expected salary?", **Adviser** looks up short notes based on published career guides, adds your own facts, and gives both to your AI model. Each answer links to the guides.
 
 For an offer, open **Check an offer** and type what they offer, what you want and the lowest you would accept. The website does the sums and says whether to accept, ask or wait, looking at pay only. It does not know market salaries, so look those up yourself. For interview stories it gives a frame with blanks, because a model would invent one. The model can still be wrong, and it is not legal or tax advice.
 

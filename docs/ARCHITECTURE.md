@@ -44,7 +44,7 @@ flowchart LR
 | Form filler | `agents/filler.py`, `agents/form_answers.py`, `services/autopilot.py` | No |
 | Learning coach | `services/learning.py` | Yes, for study plans |
 | Interview coach | `services/interview.py`, `services/rounds.py` | Yes, but not for the rounds |
-| Career adviser | `services/adviser.py`, `services/pay.py` | Yes, but not for the sums |
+| Career adviser | `services/adviser.py`, `services/direct.py`, `services/gaps.py`, `services/pay.py` | Yes, but not for the sums |
 | Reply reader | `services/mail.py`, `services/alerts.py` | No |
 | Tracker | `services/applications.py`, `services/outreach.py`, `services/insights.py`, `services/backup.py` | No |
 
@@ -83,7 +83,9 @@ Before pressing Submit, it writes to the database that it is sending. If the sit
 
 Interview rounds come from titles and snippets of Google results that name the company and mention an interview. Fixed rules find round names in them. No model is used, so no round is invented. Each company is looked up once by itself, and only when the monthly limit still covers the daily job search. Messages and LinkedIn text are put together from the Profile and resume lines without a model.
 
-The adviser finds notes by shared words, where rare words count more. It needs no embedding model, so it runs on a small computer. Only the best notes, the user's own facts and the finished sums go to the model. Python then removes sentences with a figure that was not given, and words to say that claim something the resume does not show. Questions that ask for a personal story never reach the model.
+The adviser answers some questions without asking the model for facts (`services/direct.py`): skills, study plans, fit, strengths, the resume, the interview ahead and messages. `services/gaps.py` finds the skills, topics and years a post asks for, and puts what is required before what is nice to have. For a study plan the model only writes the tasks.
+
+For other questions, the adviser finds notes by shared words, where rare words count more. It needs no embedding model, so it runs on a small computer. Only the best notes, the user's own facts and the finished sums go to the model. Python then removes sentences with a figure that was not given, and words to say that claim something the resume does not show. Questions that ask for a personal story never reach the model.
 
 ## The look
 

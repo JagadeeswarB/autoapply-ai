@@ -217,10 +217,10 @@ class AdviserTests(Home):
 
     def test_a_job_and_the_history(self):
         number = self.application()
-        found, prompt = self.ask("Is this job a good fit for me?", job_id=self.read(number).job_id)
+        found, prompt = self.ask("What do people like about this kind of work?", job_id=self.read(number).job_id)
         self.assertIn("Data Scientist at Acme", found["job"])
         self.assertIn("not disclosed", prompt)
-        self.assertIn("Is this job a good fit", self.ask("and if they say no?")[1])  # a follow-up knows what came before
+        self.assertIn("What do people like", self.ask("and if they say no?")[1])  # a follow-up knows what came before
         self.assertEqual(len(adviser.history()), 2)
         adviser.clear()
         self.assertEqual(adviser.history(), [])

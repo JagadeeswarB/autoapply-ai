@@ -4,7 +4,7 @@ from sqlalchemy import select
 from services import adviser, db, llm, profile
 from website import common
 
-common.head("Adviser", "Ask about an offer, a salary talk, an interview or your next step.")
+common.head("Adviser", "Ask about skills to learn, a study plan, an interview, an offer or a salary talk.")
 details = profile.load() or {}
 has_pay = any(details.get(name) for name, _ in adviser.PAY_FIELDS)
 with db.session() as s:
@@ -62,6 +62,19 @@ for row in rows:
         if found.get("sums"):
             st.markdown("\n".join("- " + common.plain(line) for line in found["sums"]))
         st.markdown(common.plain(found["answer"]))
+        if found.get("skills"):
+            st.markdown("\n".join(f"{number}. **{common.plain(name)}**, {common.plain(why)}. [Where to start]({url})"
+                                  for number, (name, why, url) in enumerate(found["skills"], 1)))
+        if found.get("points"):
+            st.markdown("\n".join("- " + common.plain(point) for point in found["points"]))
+        for part in found.get("plan", []):
+            with st.container(border=True):
+                st.markdown(f"**{common.plain(part['title'])}**\n" + "\n".join(f"- {common.plain(task)}" for task in part["tasks"])
+                            + f"\n\n**Ready at the end:** {common.plain(part['finish'])}")
+                if part["links"]:
+                    st.caption("Where to start: " + ", ".join(f"[{common.plain(name)}]({url})" for name, url in part["links"]))
+        if found.get("after"):
+            st.markdown(common.plain(found["after"]))
         if found.get("say"):
             st.caption("You could say")
             st.code(found["say"], language=None, wrap_lines=True)

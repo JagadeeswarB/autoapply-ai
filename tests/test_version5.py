@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import worker
 from agents import finder
-from services import alerts, applications, db, insights, job_store, keys, linkedin, mail, outreach, profile, rounds, sorting
+from services import adviser, alerts, applications, db, gaps, insights, job_store, keys, linkedin, mail, outreach, profile, rounds, sorting
 from tests.test_resume_workflow import JD
 from tests.test_version3 import DETAILS, Home, Mailbox, message
 
@@ -217,3 +217,73 @@ class SortingTests(Home):
                 self.assertEqual([found.company for found in sorting.ordered(jobs, way)], names.split() + ["Aaa scam"])
                 for found in jobs:
                     self.assertTrue(sorting.WAYS[way][1] is None or sorting.WAYS[way][1](found))
+
+
+POST = """We want a data scientist for our payments team, and you will build Python and SQL pipelines on BigQuery every day.
+Minimum Qualifications:
+5+ years relevant experience and a Bachelor's degree in Statistics.
+You need fraud detection work with Kubernetes, and fraud rules for our customers.
+A minimum of 8 years of experience in machine learning.
+Nice to have:
+Experience with Kafka and anomaly detection.
+"""
+
+
+class AdviceFromThePostTests(Home):
+    def setUp(self):
+        super().setUp()
+        profile.save({**DETAILS, "years_experience": "4"})
+        self.job = self.read(self.application()).job
+        with db.session() as s:
+            job = s.get(db.Job, self.job.id)
+            job.description, job.title = POST, "Staff Data Scientist"
+        with db.session() as s:
+            self.job = s.get(db.Job, self.job.id)
+
+    def ask(self, question, reply=None, job=True):
+        with patch.object(adviser.llm, "ask_json", return_value=reply, side_effect=None if reply else AssertionError("the model was asked")) as model:
+            number = adviser.ask(question, self.job.id if job else "")
+        return next(row.answer for row in adviser.history() if row.id == number), model
+
+    def test_the_gaps_come_from_the_post(self):
+        self.assertEqual(gaps.years_asked(POST), [5, 8])
+        names = [name for name, _ in gaps.topics(self.job)]
+        self.assertIn("Fraud detection", names[:4])
+        self.assertLess(names.index("Kubernetes"), names.index("Kafka"))
+        self.assertLess(names.index("Fraud detection"), names.index("Anomaly detection"))
+        self.assertNotIn("Statistics", names)  # only a degree subject
+        found, _ = self.ask("what skills I need to learn to get this job")
+        self.assertEqual([row[0] for row in found["skills"]], names)
+        self.assertEqual((found["say"], found["notes"]), ("", []))
+        self.assertIn("8+ years", found["after"])
+        self.assertIn("real gap", found["after"])
+        self.assertRegex(self.ask("Is this job a good fit for me?")[0]["answer"], "^(It is a stretch|Probably not yet)")
+
+    def test_a_study_plan_has_every_day(self):
+        reply = {"parts": [{"tasks": ["Write one query.", "See https://bad.example now"], "finish": "A notebook."}]}
+        found, model = self.ask("give me a study plan for 3 days based on my profile", reply)
+        self.assertEqual([part["title"].split(":")[0] for part in found["plan"]], ["Day 1", "Day 2", "Day 3"])
+        self.assertEqual(found["plan"][0]["tasks"], ["Write one query."])
+        self.assertTrue(found["plan"][1]["tasks"] and found["plan"][1]["finish"])  # the model gave only one day
+        self.assertIn("Practise explaining", found["plan"][2]["title"])
+        self.assertIn("exactly 2 parts", model.call_args.args[1])
+        self.assertEqual(found["say"], "")
+        found, _ = self.ask("make it 5 days", reply)
+        self.assertEqual(len(found["plan"]), 5)
+        for text, size in (("a plan for two weeks", (2, "Week")), ("in 10 days", (2, "Week")), ("one month", (4, "Week")), ("some day", None)):
+            self.assertEqual(gaps.length(text), size, text)
+        for count in range(1, 13):
+            for topics in ([], [("A", "")], [(letter, "") for letter in "ABCDE"]):
+                self.assertEqual(len(gaps.lay_out(topics, count, None)), count)
+
+    def test_other_questions_the_website_answers_itself(self):
+        for question, field in (("How can I improve my resume for this job?", "points"), ("what are my strengths for this role", "points"),
+                                ("What questions will they ask me?", "points"), ("write a message to the recruiter", "say")):
+            self.assertTrue(self.ask(question)[0][field], question)
+
+    def test_no_thanks_for_an_offer_that_does_not_exist(self):
+        reply = {"answer": "You have 4 years of experience. Read about the team. Your work in fraud-related AI projects will help. "
+                           "Your 4 years are close to the 8 years required. I am keen to join.", "say": "Thank you for the offer. I am glad."}
+        found, _ = self.ask("What is a normal day like in this team?", reply)
+        self.assertEqual((found["answer"], found["say"], found["dropped"]), ("Read about the team.", "", 3))
+        self.assertIn("Thank you for the offer", self.ask("How do I negotiate a higher package?", {"answer": "Ask once.", "say": ""}, job=False)[0]["say"])

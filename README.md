@@ -20,7 +20,7 @@ AutoApply AI is a job-search assistant that runs on your own computer. It finds 
 - **Helps you get hired faster.** It puts new, strong matches first, drafts referral requests and follow-ups for you to send, writes LinkedIn profile text from your resume, and shows which sites and roles get you interviews.
 - **Tracks applications by itself** when a job site or an email clearly confirms them. If it is not sure, it asks you.
 - **Finds employers' replies and job alerts** in Gmail or another mailbox, read-only. It suggests the new status, such as Interview, and adds suitable jobs from alert emails.
-- **Answers career questions** about offers, salary talks and interviews, from notes with sources. The sums are done by code, not by the AI.
+- **Answers career questions.** Skills to learn, day-by-day study plans and whether a job fits you are worked out from the post and your resume. Offers, salary talks and interviews use notes with sources. The sums are done by code, not by the AI.
 - **Fills in forms in your browser** with a small [extension](docs/SETUP.md#browser-extension) for Chrome and Edge. You press Submit.
 - **Suggests what to learn** from the skills that suitable jobs ask for and your resume lacks. It never adds them to your resume.
 - **Asks once** when a form has a new question, then remembers your answer.
