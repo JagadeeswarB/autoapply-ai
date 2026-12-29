@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import worker
 from agents import finder
-from services import alerts, applications, db, insights, job_store, keys, linkedin, mail, outreach, profile, rounds
+from services import alerts, applications, db, insights, job_store, keys, linkedin, mail, outreach, profile, rounds, sorting
 from tests.test_resume_workflow import JD
 from tests.test_version3 import DETAILS, Home, Mailbox, message
 
@@ -189,3 +189,31 @@ class MapTests(Home):
             job.score = 100
         self.assertTrue(1 <= sum(bool(label) for *_, label, _ in radar.place(jobs)) <= radar.NAMED)
         self.assertGreater(radar.radius(55), radar.radius(80))
+
+
+class SortingTests(Home):
+    def test_every_way_puts_missing_values_and_scams_last(self):
+        now = datetime.now()
+        def job(name, **values):
+            values = {"title": "Data Scientist", "score": 70, "posted": "", "location": "", "description": "", "salary": "", "first_seen": now,
+                      "last_seen": now, "spam_level": "ok", "spam_cleared": False} | values
+            return db.Job(id=name, company=name, **values)
+        jobs = [
+            job("Beta", title="Analyst", score=60, posted="5 days ago", location="Bangalore, Karnataka", salary="₹10 lakh to ₹30 lakh a year",
+                description="You need 5+ years of experience.", first_seen=now - timedelta(days=2)),
+            job("acme", title="ML Engineer", score=90, posted="2 days ago", location="Chennai", salary="₹12 lakh to ₹18 lakh a year",
+                description="You need 2 to 4 years of experience.", first_seen=now - timedelta(days=9)),
+            job("Dune", title="Zoologist", score=None, salary="$100,000 to $120,000 a year", location="Bengaluru, India", first_seen=now - timedelta(days=5)),
+            job("Cat", title="Bot trainer", score=80, first_seen=now - timedelta(days=1)),
+            job("Aaa scam", score=99, posted="today", salary="₹1 lakh to ₹99 lakh a year", spam_level="scam",
+                description="You need 0 to 1 years of experience.", location="Agra")]
+        expected = {"Strong and new": "acme Cat Beta Dune", "Best match": "acme Cat Beta Dune", "Newest added": "Cat Beta Dune acme",
+                    "Oldest added": "acme Dune Beta Cat", "Recently posted": "acme Beta Cat Dune", "Highest pay": "Beta acme Dune Cat",
+                    "Lowest pay": "Beta acme Dune Cat", "Least experience needed": "acme Beta Cat Dune", "Company, A to Z": "acme Beta Cat Dune",
+                    "Job title, A to Z": "Beta Cat acme Dune", "Location, A to Z": "Beta Dune acme Cat"}
+        self.assertEqual(set(expected), set(sorting.WAYS))
+        for way, names in expected.items():
+            with self.subTest(way):
+                self.assertEqual([found.company for found in sorting.ordered(jobs, way)], names.split() + ["Aaa scam"])
+                for found in jobs:
+                    self.assertTrue(sorting.WAYS[way][1] is None or sorting.WAYS[way][1](found))

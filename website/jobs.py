@@ -2,7 +2,7 @@ import streamlit as st
 from sqlalchemy import select
 
 from agents import finder
-from services import applications, db, job_store, learning, llm, paths, pay, profile
+from services import applications, db, job_store, learning, llm, paths, pay, profile, sorting
 from services.matching import skills_in
 from website import common
 
@@ -54,10 +54,17 @@ with db.session() as s:
     jobs = list(s.scalars(select(db.Job)))
     application_ids = dict(s.execute(select(db.Application.job_id, db.Application.id)).all())
 
+
+def from_the_top():
+    """A new order starts at its first job."""
+    st.session_state["jobs_page"] = 1
+    st.session_state.pop("job_id", None)
+
+
 first, second, third = st.columns([3, 2, 2])
 words = first.text_input("Search", placeholder="Job ID, title, company or skill").lower().split()
 site = second.selectbox("Site", ["All sites"] + sorted({link.label for job in jobs for link in job.links}))
-order = third.selectbox("Sort by", ["Strong and new", "Best match", "Newest", "Highest pay"])
+order = third.selectbox("Sort by", list(sorting.WAYS), on_change=from_the_top)
 views = ["Open", "Saved", "Suspicious", "Hidden", "Closed"]
 view = st.segmented_control("Show", views, default=st.session_state.pop("jobs_view", "Open"), required=True)
 pay_only = st.toggle("Only jobs that state their pay")
@@ -78,18 +85,7 @@ def wanted(job):
     return all(word in text for word in words)
 
 
-def yearly_rupees(job):
-    """For sorting only. Pay in another currency goes after pay in rupees, because no exchange rate is used."""
-    found = pay.stated(job)
-    yearly = found and found.yearly()
-    return 0 if not yearly else yearly[1] if found.currency == "INR" else 1
-
-
-shown = [job for job in jobs if wanted(job)]
-# Likely scams go last, however well they match.
-ORDERS = {"Strong and new": job_store.rank, "Best match": lambda job: (job.score or 0, job.first_seen), "Newest": lambda job: (job.first_seen, job.score or 0),
-          "Highest pay": lambda job: (yearly_rupees(job), job.score or 0)}
-shown.sort(key=lambda job: (job.suspicious != "scam", *ORDERS[order](job)), reverse=True)
+shown = sorting.ordered([job for job in jobs if wanted(job)], order)
 queued = {task.payload.get("job_id") for task in common.active_tasks() if task.kind == "prepare"}
 st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}. "
            f"{sum(bool(pay.show(job)) for job in shown)} of them state their pay.")
@@ -172,10 +168,11 @@ if shown:
     def choose(job_id):
         st.session_state.update(job_id=job_id, job_tapped=True)
 
+    detail = sorting.WAYS[order][1]  # what the list is sorted by, when it is not on the row already
     rows, details = st.columns([5, 7], gap="medium")
     with rows:
         for job in shown[(number - 1) * PAGE_SIZE:number * PAGE_SIZE]:
-            place = ", ".join(filter(None, [job.company, job.location.split(",")[0]]))
+            place = ", ".join(filter(None, [job.company, job.location.split(",")[0], detail and detail(job)]))
             marks = [text for text, true in (("new", not job.closed and job_store.is_fresh(job)), ("check this post", job.suspicious),
                                              ("prepared", job.id in application_ids)) if true]
             st.button(f"*{'?' if job.score is None else job.score}* **{common.plain(job.title)}**  \n{common.plain(place)}"

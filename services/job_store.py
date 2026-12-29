@@ -87,8 +87,8 @@ def save(title, company, description="", location="", links=(), kind="pasted", e
 FRESH_DAYS = 3
 
 
-def age_days(job):
-    """How many days ago a job was posted, or first seen when the site does not say."""
+def posted_days(job):
+    """How many days ago the employer posted a job, or None when the site does not say."""
     now, text = datetime.now(), (job.posted or "").lower()
     if re.fullmatch(r"\d{4}-\d\d-\d\d", text):
         return max(0, (now - datetime.fromisoformat(text)).days)
@@ -97,7 +97,13 @@ def age_days(job):
         return seen + int(found.group(1)) * {"day": 1, "week": 7, "month": 30}.get(found.group(2), 0)
     if text in ("yesterday", "today", "just posted"):
         return seen + (text == "yesterday")
-    return max(0, (now - job.first_seen).days)
+    return None
+
+
+def age_days(job):
+    """How many days ago a job was posted, or first seen when the site does not say."""
+    days = posted_days(job)
+    return max(0, (datetime.now() - job.first_seen).days) if days is None else days
 
 
 def is_fresh(job):

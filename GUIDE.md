@@ -39,6 +39,10 @@ The application's page shows the reason, with a button to undo it. If you opened
 
 Each job shows the pay that its post states, with the source and the amount for each month before tax. Most employers in India leave it out, and then the job says **Pay not disclosed**. Open **Pay, score and description** to see what similar posts in your own list pay, if at least four state it. That is a rough guide, not the employer's figure. On **Jobs** you can sort by pay or show only the posts that state it.
 
+## Sort the job list
+
+**Sort by** on **Jobs** has eleven choices: strong and new, best match, newest or oldest added, recently posted, highest or lowest pay, least experience needed, and company, job title or location from A to Z. "Added" is the day the website found the job. "Posted" is the day the job site gives. Jobs that do not state the pay, date or experience come last in those lists, and likely scams are always at the end.
+
 ## The browser extension
 
 It fills in the job form on the page you have open. [Setup](docs/SETUP.md#browser-extension) shows how to add it.
