@@ -36,7 +36,7 @@ class FillerTests(unittest.TestCase):
             browser = tool.chromium.launch(channel="msedge", headless=True)
             page = browser.new_page()
             page.set_content(FORM)
-            done, left = filler.fill_page(page, ANSWERS, resume)
+            done, left = filler.fill_page(page, ANSWERS, ("Sample_Person_Resume.docx", b"x"))
             values = page.evaluate("[...document.querySelectorAll('input:not([type=radio]),select')].map(e => e.value)")
             sent = page.evaluate("window.sent")
             page.set_content("<input type=password>")
@@ -97,7 +97,7 @@ class WholeRunTests(TempHome):
         def run():
             address = f"http://127.0.0.1:{site.server_port}/apply"
             with patch.object(boards_rules, "form_address", return_value=address), \
-                    patch.dict(boards_rules.HOSTS, lever="127.0.0.1"):
+                    patch.dict(boards_rules.HOSTS, lever=("127.0.0.1",)):
                 return filler.fill(number, lambda text: None, headless=True, keep_open=1)
 
         with self.assertRaisesRegex(ValueError, "not approved"):

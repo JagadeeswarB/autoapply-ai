@@ -4,7 +4,7 @@ import streamlit as st
 from sqlalchemy import select
 
 from agents import tailor
-from services import applications, autopilot, boards_rules, db, learning, paths
+from services import applications, autopilot, boards_rules, db, designs, learning, paths, profile
 from website import common
 
 common.head("Applications", "Review the resume made for each job, check the answers, approve, and apply.")
@@ -76,7 +76,7 @@ if application.submit_state == "unknown":
             if st.button("No, it was not sent"):
                 attempt(lambda: applications.settle_submit(picked, False), "You can apply yourself now")
 
-review, answers_tab, job_tab, history = st.tabs(["Resume", "Answers", "Job", "History"])
+review, design_tab, letter_tab, answers_tab, job_tab, history = st.tabs(["Resume", "Design", "Cover letter", "Answers", "Job", "History"])
 
 with review:
     if not resume:
@@ -117,7 +117,7 @@ with review:
                     st.caption("Reason: " + common.plain("; ".join(change["problems"])))
         path = applications.resume_path(resume)
         if path.exists():
-            st.download_button("Download this resume", path.read_bytes(), resume.file, icon=":material/download:",
+            st.download_button("Download this Word file", path.read_bytes(), resume.file, icon=":material/download:",
                                on_click="ignore")
         else:
             st.error("The resume file is missing from the generated_resumes folder.")
@@ -130,6 +130,60 @@ with review:
                         applications.use_resume(picked, name, new_report, "uploaded")
                     attempt(replace, "Your version is in use")
 
+with design_tab:
+    path = applications.resume_path(resume)
+    if not path or not path.exists():
+        st.info("Make a resume first.")
+    else:
+        options = ["", *designs.DESIGNS]
+        design = st.segmented_control("Send it as", options, default=application.design, required=True, disabled=sent,
+                                      key=f"design{picked}_{application.design}",
+                                      format_func=lambda item: designs.DESIGNS.get(item, "Word file"))
+        st.caption(designs.ABOUT[design])
+        if design != application.design:
+            attempt(lambda: applications.set_design(picked, design), "Design changed")
+        if design:
+            try:
+                with st.spinner("Making the PDF"):
+                    pdf = designs.resume_pdf(path, design)
+                st.download_button("Download this PDF", pdf.read_bytes(), f"{path.stem}.pdf", icon=":material/download:",
+                                   type="primary", on_click="ignore")
+                with st.expander("Preview"):
+                    for page in designs.pictures(pdf):
+                        st.image(page)
+            except (ValueError, OSError) as error:
+                st.error(str(error))
+
+with letter_tab:
+    letter = applications.letter_of(application)
+    writing = any(task.kind == "letter" and task.payload.get("application_id") == picked for task in common.active_tasks())
+    st.caption("Written from lines of your resume, and each sentence is checked against its line. Read it before you use it. "
+               "Any change cancels an earlier approval.")
+    with st.form("letter", border=False):
+        text = st.text_area("Cover letter", letter, height=380, key=f"letter{picked}_{application.updated.timestamp()}", disabled=sent)
+        if st.form_submit_button("Save letter", disabled=sent):
+            values = [text if item["question"] == applications.LETTER else item["answer"] for item in application.answers]
+            if letter or any(item["question"] == applications.LETTER for item in application.answers):
+                attempt(lambda: applications.save_answers(picked, values), "Letter saved")
+            else:
+                attempt(lambda: applications.set_letter(picked, text), "Letter saved")
+    with st.container(horizontal=True):
+        if not sent and st.button("Being written" if writing else "Write a new letter", disabled=writing, icon=":material/edit_note:",
+                                  help="This replaces the letter above."):
+            db.add_task("letter", application_id=picked)
+            st.rerun()
+        if letter:
+            details = {item["field"]: item["answer"] for item in application.answers if item.get("field")}
+            details = {**(profile.load() or {}), **{name: value for name, value in details.items() if value}}
+            try:
+                ending = "pdf" if application.design else "docx"
+                st.download_button(f"Download as {'PDF' if application.design else 'Word'}",
+                                   designs.letter_file(letter, details, application.design),
+                                   f"{job.code}_Cover_letter.{ending}", icon=":material/download:", on_click="ignore")
+            except (ValueError, OSError) as error:
+                st.error(str(error))
+    st.caption("It uses the same design as your resume. Choose that in the Design tab.")
+
 with answers_tab:
     if not application.answers:
         st.info("No answers were prepared for this application.")
@@ -139,6 +193,9 @@ with answers_tab:
         with st.form("answers", border=False):
             values = []
             for index, item in enumerate(application.answers):
+                if item["question"] == applications.LETTER:
+                    values.append(item["answer"])  # edited in its own tab
+                    continue
                 label = common.plain(item["question"]) + (" (required)" if item["required"] else "")
                 key = f"answer{picked}_{index}_{application.updated.timestamp()}"
                 if item["choices"]:
@@ -146,7 +203,7 @@ with answers_tab:
                     if item["answer"] not in options:
                         options.append(item["answer"])
                     values.append(st.selectbox(label, options, options.index(item["answer"]), key=key, disabled=sent))
-                elif item["question"] == "Cover note" or len(item["question"]) > 90:
+                elif len(item["question"]) > 90:
                     values.append(st.text_area(label, item["answer"], key=key, height=200, disabled=sent))
                 else:
                     values.append(st.text_input(label, item["answer"], key=key, disabled=sent))
@@ -215,7 +272,8 @@ else:
         elif form_link and mode == db.MANUAL:
             st.caption("This company's form can be filled in for you. Choose Semi apply in Settings to use that.")
         st.markdown("#### Apply")
-        st.write("Open the job, attach the downloaded resume, copy your answers, and press Apply there.")
+        st.write("Open the job, attach the downloaded resume, copy your answers, and press Apply there. With the browser extension "
+                 "from the Portals page, one button fills in most of the form.")
         with st.container(horizontal=True):
             for link in job.links[:6]:
                 st.link_button(f"{link.label} ↗", link.url)
@@ -224,7 +282,7 @@ else:
         with st.expander("Copy your answers"):
             for item in application.answers:
                 if item["answer"]:
-                    st.caption(common.plain(item["question"]))
+                    st.caption("Cover letter" if item["question"] == applications.LETTER else common.plain(item["question"]))
                     st.code(item["answer"], language=None, wrap_lines=True)
         st.markdown("#### Record it")
         proof = st.text_input("Confirmation number or link (optional)")

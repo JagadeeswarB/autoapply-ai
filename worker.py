@@ -10,8 +10,8 @@ from datetime import datetime
 
 from sqlalchemy import select, update
 
-from agents import finder, preparer, tailor
-from services import applications, autopilot, backup, db, job_store, learning, paths, single
+from agents import finder, letter, preparer, tailor
+from services import applications, autopilot, backup, db, interview, job_store, learning, mail, paths, single
 
 ALREADY_RUNNING = 3
 log = logging.getLogger("worker")
@@ -62,6 +62,12 @@ def run_prepare(task_id, payload, progress):
         job = s.get(db.Job, job_id)
         details = {"title": job.title, "company": job.company, "description": job.description}
     answers = preparer.draft_answers(details, preparer.links_of(job_id))
+    if "letter" not in db.get_setting("agents_off"):
+        try:
+            text = letter.write(details, progress=progress)
+            answers = [{**item, "answer": text} if item["question"] == applications.LETTER else item for item in answers]
+        except (RuntimeError, ValueError):
+            log.exception("The cover letter could not be written, so the short note is kept")
     applications.prepare(job_id, answers, report["file"], report)
     return "Ready for your review"
 
@@ -82,14 +88,31 @@ def run_learn(task_id, payload, progress):
     return learning.make_plan(payload["skill"], progress)
 
 
+def run_letter(task_id, payload, progress):
+    with db.session() as s:
+        job = s.get(db.Application, payload["application_id"]).job
+        details = {"title": job.title, "company": job.company, "description": job.description}
+    applications.set_letter(payload["application_id"], letter.write(details, progress=progress))
+    return "The cover letter is ready to read"
+
+
+def run_interview(task_id, payload, progress):
+    return interview.make(payload["job_id"], progress)
+
+
+def run_mail(task_id, payload, progress):
+    return mail.check(progress)
+
+
 def run_backup(task_id, payload, progress):
     return backup.run()
 
 
 HANDLERS = {"search": run_search, "source": run_source, "prepare": run_prepare, "fill": run_fill,
-            "backup": run_backup, "learn": run_learn}
+            "backup": run_backup, "learn": run_learn,
+            "letter": run_letter, "interview": run_interview, "mail": run_mail}
 # These can safely run again after a restart. A form must never be opened twice by itself.
-REPEATABLE = {"search", "source", "prepare", "backup", "learn"}
+REPEATABLE = {"search", "source", "prepare", "backup", "learn", "letter", "interview", "mail"}
 
 
 # ---------- the loop ----------
@@ -113,6 +136,9 @@ def schedule(now=None):
         db.set_setting("last_daily_search", today)
         db.add_task("search", daily=True)
     autopilot.sweep(now)
+    if mail.due(now) and "mail" not in db.get_setting("agents_off"):
+        db.set_setting("mail_checked", now.isoformat())
+        db.add_task("mail")
     if db.get_setting("last_backup") != today:
         db.set_setting("last_backup", today)
         db.add_task("backup")

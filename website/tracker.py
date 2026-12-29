@@ -56,6 +56,9 @@ for item in rows:
         with st.container(horizontal=True, vertical_alignment="bottom"):
             if st.button("Open", key=f"open{item.id}"):
                 common.open_application(item.id)
+            if item.status == db.INTERVIEW and st.button("Prepare for it", key=f"interview{item.id}", type="primary"):
+                st.session_state["interview_job"] = item.job_id
+                st.switch_page("interview_page.py")
             if item.status not in (db.DRAFT, db.APPROVED):
                 options = [item.status] + [status for status in NEXT if status != item.status]
                 status = st.selectbox("Move to", options, key=f"status{item.id}_{item.status}", width=200)

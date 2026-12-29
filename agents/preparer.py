@@ -4,10 +4,8 @@ It never guesses. A question without a matching Profile entry stays blank for th
 """
 import re
 
-from agents import boards
-from services import db, profile, questions
-from services.matching import SKILLS
-from services.resume_validator import has_term
+from agents import boards, letter
+from services import applications, db, profile, questions
 
 # Question wording -> Profile field. Checked in order against short questions only.
 RULES = [
@@ -22,6 +20,7 @@ RULES = [
     (r"current (or most recent )?(job title|title|designation|role)", "current_title"),
     (r"^(total |overall )?(years of )?(work |professional |total )?experience( \(?in years\)?)?$|^total years", "years_experience"),
     (r"relocat", "relocate"), (r"work authori[sz]|visa|sponsor|right to work", "work_authorisation"),
+    (r"^country$|country of residence|^(which |what )?country (do|are) you", "country"),
     (r"^(current )?(location|city)", "current_city"),
 ]
 YES_NO_START = re.compile(r"^(do|are|have|did|will|would|can|is|has|were)\b", re.I)
@@ -62,20 +61,6 @@ def _item(question, required, choices, details):
             "source": "profile" if answer else "", "field": field}
 
 
-def cover_note(job, details):
-    """A short note built only from the Profile and skills found in the resume."""
-    # The fixed skill list is used here, because the model sometimes lists ordinary words as skills.
-    resume = profile.resume_text()
-    matched = [skill for skill in SKILLS if has_term(job["description"], skill) and has_term(resume, skill)][:6]
-    years, name = details.get("years_experience"), details.get("full_name")
-    lines = ["Dear hiring team,", "",
-             f"I am applying for the {job['title']} role at {job['company']}."
-             + (f" I have {years} years of experience." if years else "")]
-    if matched:
-        lines.append(f"My resume covers {', '.join(matched)}, which your job description asks for.")
-    return "\n".join(lines + ["", "I would welcome the chance to discuss the role.", "", name or ""]).strip()
-
-
 def draft_answers(job, links):
     """links holds (kind, external id, address) for each place the job was found."""
     details = profile.load()
@@ -95,7 +80,7 @@ def draft_answers(job, links):
             # A blank Profile entry is asked for on the Profile page instead.
             if item["required"] and not item["answer"] and not item["field"]:
                 questions.note(item["question"], item["choices"])
-    items.append({"question": "Cover note", "answer": cover_note(job, details), "required": False,
+    items.append({"question": applications.LETTER, "answer": letter.compose(job, details, profile.resume_text()), "required": False,
                   "choices": [], "source": "drafted", "field": ""})
     return items
 

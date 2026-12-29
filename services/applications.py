@@ -7,9 +7,10 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from services import db, paths, questions
+from services import db, designs, paths, questions
 
 PRESSED = "The website pressed Submit"
+LETTER = "Cover note"  # the name under which the cover letter is kept with the answers
 CLOSED_FOR_EDITS = (db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED, db.WITHDRAWN)
 
 
@@ -26,7 +27,8 @@ def fingerprint(application):
     if not path or not path.exists():
         return ""
     content = hashlib.sha256(path.read_bytes()).hexdigest()
-    return hashlib.sha256(f"{application.job_id}\n{content}\n{db.dump(application.answers)}".encode()).hexdigest()
+    design = f"\n{application.design}" if application.design else ""
+    return hashlib.sha256(f"{application.job_id}\n{content}\n{db.dump(application.answers)}{design}".encode()).hexdigest()
 
 
 def is_approved(application):
@@ -68,7 +70,7 @@ def prepare(job_id, answers, resume_file, report, origin="tailored"):
         s.add(resume)
         s.flush()
         if application is None:
-            application = db.Application(job_id=job_id, answers=answers, status=db.DRAFT)
+            application = db.Application(job_id=job_id, answers=answers, status=db.DRAFT, design=db.get_setting("resume_design"))
             s.add(application)
             _event(application, "Prepared for your review")
         else:
@@ -92,6 +94,45 @@ def use_resume(application_id, resume_file, report, origin):
         _event(application, f"Resume changed: {origin}")
 
 
+def set_design(application_id, design):
+    """Choose how the resume is sent: as the Word file, or as a PDF in one of the designs."""
+    if design and design not in designs.DESIGNS:
+        raise ValueError("Unknown design.")
+    with db.session() as s:
+        application = _open(s, application_id)
+        if application.design == design:
+            return
+        application.design = design
+        _cancel_approval(application, "the resume's design changed")
+        _event(application, f"Resume design: {designs.DESIGNS.get(design, 'Word file')}")
+
+
+def files_to_send(application):
+    """The resume and the cover letter as (name, bytes), in the approved design and with ordinary file names."""
+    details = {item["field"]: item["answer"] for item in application.answers if item.get("field") and item["answer"]}
+    person = paths.safe_name(details["full_name"]) + "_" if details.get("full_name") else ""
+    source, letter = resume_path(application.resume), letter_of(application)
+    ending = "pdf" if application.design else "docx"
+    resume = designs.resume_pdf(source, application.design).read_bytes() if application.design else source.read_bytes()
+    written = designs.letter_file(letter, details, application.design) if letter else b""
+    return (f"{person}Resume.{ending}", resume), (f"{person}Cover_letter.{ending}", written) if letter else None
+
+
+def letter_of(application):
+    return next((item["answer"] for item in application.answers if item["question"] == LETTER), "")
+
+
+def set_letter(application_id, text):
+    """Put a newly written cover letter in place of the present one."""
+    with db.session() as s:
+        application = _open(s, application_id)
+        others = [item for item in application.answers if item["question"] != LETTER]
+        application.answers = others + [{"question": LETTER, "answer": text, "required": False, "choices": [],
+                                         "source": "drafted", "field": ""}]
+        _cancel_approval(application, "a new cover letter was written")
+        _event(application, "New cover letter")
+
+
 def save_answers(application_id, values):
     """values holds one text per question, in order."""
     with db.session() as s:
@@ -107,7 +148,7 @@ def save_answers(application_id, values):
         _cancel_approval(application, "an answer changed")
         _event(application, "Answers edited")
     for item in changed:
-        if item["answer"] and item["question"] != "Cover note" and item.get("source") == "you":
+        if item["answer"] and item["question"] != LETTER and item.get("source") == "you":
             questions.save(item["question"], item["answer"], item["choices"])
     return True
 
@@ -252,6 +293,9 @@ def set_status(application_id, status, proof="", elsewhere=False, applied_on=Non
         if proof:
             application.proof = proof
         _event(application, f"Status: {status}" + (" (applied outside this website)" if elsewhere else ""))
+        job_id, prepared = application.job_id, s.get(db.InterviewPrep, application.job_id)
+    if status == db.INTERVIEW and not prepared and db.get_setting("ai_provider"):
+        db.add_task("interview", job_id=job_id)
 
 
 def track_outside(job_id):

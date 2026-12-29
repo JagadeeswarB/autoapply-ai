@@ -1,4 +1,4 @@
-"""API keys, kept only in the .env file on this computer. Git ignores that file."""
+"""API keys and the mail app password, kept only in the .env file on this computer. Git ignores that file."""
 import os
 
 from dotenv import dotenv_values, set_key, unset_key
@@ -6,6 +6,7 @@ from dotenv import dotenv_values, set_key, unset_key
 from services import paths
 
 SERPAPI, CLAUDE, OPENAI = "SERPAPI_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"
+MAIL = "MAIL_APP_PASSWORD"
 
 
 def _file():

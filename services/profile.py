@@ -10,7 +10,7 @@ from services.resume_parser import load_master, read_lines, resume_text as join_
 FIELDS = [
     ("full_name", "Full name", "text"), ("email", "Email", "text"), ("phone", "Phone", "text"),
     ("linkedin", "LinkedIn profile link", "text"), ("github", "GitHub or portfolio link", "text"),
-    ("current_city", "City you live in", "text"), ("home_city", "Preferred job city", "text"),
+    ("current_city", "City you live in", "text"), ("country", "Country you live in", "text"), ("home_city", "Preferred job city", "text"),
     ("current_company", "Current company", "text"), ("current_title", "Current job title", "text"),
     ("years_experience", "Years of experience", "text"), ("notice_period", "Notice period", "text"),
     ("work_mode", "Work preference (office, hybrid, remote)", "text"), ("relocate", "Willing to relocate?", "text"),

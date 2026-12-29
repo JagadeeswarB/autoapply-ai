@@ -15,7 +15,9 @@ flowchart LR
   Worker --> Agents[agents/]
   Agents --> Search[SerpApi and career pages]
   Agents --> Model[Ollama, Claude or ChatGPT]
-  Agents --> Forms[Lever and Ashby forms]
+  Agents --> Forms[Lever, Ashby and Greenhouse forms]
+  Agents --> Mail[Your mailbox, read-only]
+  Extension[extension/: browser extension] --> App
 ```
 
 - **`start.py`** installs what is missing and starts the launcher.
@@ -24,6 +26,7 @@ flowchart LR
 - **`worker.py`** runs one task at a time from a list in the database, so closing the page does not stop work. It also starts the daily search, the backup and Auto apply.
 - **`website/`** shows the data and records decisions. Slow work goes to the worker.
 - **`services/`** holds the shared code: database, login, keys, AI models, scoring, spam rules, approvals and resume reading.
+- **`extension/`** is the browser extension. The form filler uses its `fields.js` and `fill.js` too, so both read forms in the same way.
 - **`mcp_server/`** offers the agents to an MCP app. `resume_mcp.py` is an older, smaller set of resume tools.
 
 ## The agents
@@ -36,8 +39,11 @@ flowchart LR
 | Resume tailor | `orchestration/resume_workflow.py`, `agents/tailor.py` | Yes |
 | Fact checker | `services/resume_validator.py` | No |
 | Application preparer | `agents/preparer.py`, `services/questions.py` | No |
-| Form filler | `agents/filler.py`, `services/autopilot.py` | No |
+| Cover letter writer | `agents/letter.py` | Yes |
+| Form filler | `agents/filler.py`, `agents/form_answers.py`, `services/autopilot.py` | No |
 | Learning coach | `services/learning.py` | Yes, for study plans |
+| Interview coach | `services/interview.py` | Yes |
+| Reply reader | `services/mail.py` | No |
 | Tracker | `services/applications.py`, `services/backup.py` | No |
 
 ## From job to application
@@ -49,13 +55,14 @@ flowchart LR
 5. The model extracts the job's skills and rewords summary, experience and project lines. Employers, dates, education and contact details are never sent for rewriting.
 6. Each line is checked. A failed line is retried once, then your original is kept.
 7. Answers are drafted from the Profile and saved answers. Greenhouse jobs use the form's own questions. Unknown ones stay blank and appear under Questions.
-8. You approve, or Auto apply does if you turned it on. Then it is sent and recorded.
+8. The letter writer retells up to three resume lines. A sentence that adds anything to its line is rejected, and your own line is used instead.
+9. You approve, or Auto apply does if you turned it on. Then it is sent and recorded.
 
 Statuses: Ready for review, Approved, Applied, Interview, Offer, Rejected, Withdrawn.
 
 ## Approval and sending
 
-An approval stores a SHA-256 fingerprint of the job, the resume file and the answers. It counts only while all three are unchanged.
+An approval stores a SHA-256 fingerprint of the job, the resume file, its design, the letter and the answers. It counts only while all of them are unchanged. A PDF is made from the approved Word file, and its text is read back to check that no word is missing.
 
 Auto apply sends an application only if all of these are true:
 
@@ -70,7 +77,7 @@ Before pressing Submit, it writes to the database that it is sending. If the sit
 
 ## Data
 
-Everything is in `data/autoapply.db`. Main tables: `jobs`, `job_links`, `sources`, `resumes`, `applications`, `application_events`, `saved_answers`, `learning`, `tasks`, `settings` and `login_sessions`. SQLAlchemy is used, so moving to PostgreSQL later is possible.
+Everything is in `data/autoapply.db`. Main tables: `jobs`, `job_links`, `sources`, `resumes`, `applications`, `application_events`, `saved_answers`, `learning`, `interview_prep`, `replies`, `tasks`, `settings` and `login_sessions`. SQLAlchemy is used, so moving to PostgreSQL later is possible.
 
 After a restart, an interrupted search or resume task runs again once. Form filling never restarts by itself.
 
@@ -80,7 +87,9 @@ After a restart, an interrupted search or resume task runs again once. Form fill
 - The password is stored as a salted scrypt hash. Sessions last 14 days, use an HttpOnly cookie, and only their hashes are stored. Repeated wrong passwords are slowed down.
 - API keys are kept in `.env`, not in the database, and are left out of error messages.
 - Job text is shown as plain text, and the model is told to ignore instructions in it. Python checks its output.
-- The form filler opens only Lever's and Ashby's own addresses.
+- The form filler opens only Lever's, Ashby's and Greenhouse's own addresses. Greenhouse forms are never submitted by it.
+- The extension has access to a page only after you press its icon. Its requests need a connection code, and only the code's hash is stored. It gets answers only for applications you approved, and nothing on LinkedIn, Naukri or Indeed.
+- The mailbox is opened read-only. Only emails that match an application are kept, and a status changes only when you agree.
 - MCP has no tool to approve, send or turn on Auto apply.
 
 The fact check compares words, so it can miss a small change in meaning. That is why every changed line is shown for review.

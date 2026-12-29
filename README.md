@@ -1,6 +1,6 @@
 # AutoApply AI
 
-AutoApply AI is a job-search assistant that runs on your own computer. It finds jobs, checks them for spam, scores them against your resume, makes a tailored resume for each one, and helps you apply and keep track.
+AutoApply AI is a job-search assistant that runs on your own computer. It finds jobs, checks them for spam, scores them against your resume, makes a tailored resume and cover letter for each one, helps you apply and keep track, and prepares you for the interview.
 
 ![Home page with the next step, progress and best matches](docs/images/home.png)
 
@@ -12,22 +12,27 @@ AutoApply AI is a job-search assistant that runs on your own computer. It finds 
 - **Gives every job an ID**, such as `AA-0012`. Its tailored resume, answers and progress are kept under that ID.
 - **Checks for spam**, such as fees, bank details or a job without an interview, and shows the reasons.
 - **Tailors your resume** for the best matches, up to the daily number you choose. A fact check rejects lines that add skills, numbers or claims you did not write. Your own resume file is never changed.
+- **Writes a cover letter** for each job from lines of your own resume. Every sentence is checked against its line.
+- **Makes PDFs** in three designs, or keeps the Word file in your own design.
+- **Prepares you for interviews** with likely questions, advice and matching lines from your resume.
+- **Finds employers' replies** in Gmail or another mailbox, read-only, and suggests the new status. You decide.
+- **Fills in forms in your browser** with a small [extension](docs/SETUP.md#browser-extension) for Chrome and Edge. You press Submit.
 - **Suggests what to learn** from the skills that suitable jobs ask for and your resume lacks. It never adds them to your resume.
 - **Asks once** when a form has a new question, then remembers your answer.
 - **Lets you choose the AI**: Ollama on your computer (free and private), or your own Claude or ChatGPT API key.
-- **Has nine agents**, one for each task. You can pause them on the website or control them from another AI app through [MCP](docs/SETUP.md#control-the-agents-through-mcp).
+- **Has twelve agents**, one for each task. You can pause them on the website or control them from another AI app through [MCP](docs/SETUP.md#control-the-agents-through-mcp).
 
 ## Three ways to apply
 
 | Mode | What happens |
 |---|---|
 | **Manual apply** (default) | The website prepares everything. You apply on the job's site |
-| **Semi apply** | After you approve, it fills in Lever and Ashby forms in a window. You check and press Submit |
+| **Semi apply** | After you approve, it fills in Lever, Ashby and Greenhouse forms in a window. You check and press Submit |
 | **Auto apply** | It also approves and submits strong matches on Lever and Ashby, up to your daily number |
 
 Auto apply sends applications in your name without you reading them first, so you must turn it on yourself. It waits 30 minutes before each one. It leaves an application to you if there is a spam warning, a blank required answer, a consent box, a login or a CAPTCHA.
 
-LinkedIn, Naukri, Indeed and Greenhouse restrict automation in their terms. For those, everything is prepared and you apply yourself. The website never asks for your password on any job site.
+For Workday and other company sites, you sign in there yourself and the browser extension fills in each page when you press its button. LinkedIn, Naukri and Indeed restrict automation in their terms, so everything is prepared and you apply there yourself. The website never asks for your password on any job site.
 
 ## Start it
 
@@ -51,12 +56,13 @@ flowchart LR
   B --> C[Score the match]
   C --> D[Tailor the resume]
   D --> E[Check the facts]
-  E --> F[Draft the answers]
+  E --> F[Write the letter and answers]
   F --> G{Apply}
   G -->|Manual or Semi| H[You review and submit]
   G -->|Auto| I[Sent on Lever or Ashby]
-  H --> J[Track and follow up]
+  H --> J[Track and find replies]
   I --> J
+  J --> L[Prepare the interview]
   C --> K[Suggest what to learn]
 ```
 
@@ -65,6 +71,10 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 | Jobs | A tailored resume to review |
 |---|---|
 | ![Job list with IDs, match scores and skills](docs/images/jobs.png) | ![Changed resume lines beside the originals](docs/images/applications.png) |
+
+| A PDF design | Interview questions |
+|---|---|
+| ![A tailored resume as a PDF in the Modern design](docs/images/design.png) | ![Likely interview questions with a line from the resume](docs/images/interview.png) |
 
 | What to learn next | On a phone |
 |---|---|
@@ -78,14 +88,16 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 
 ## What has not been tested
 
-- Submitting on a real company's form. Semi and Auto apply were tested on made-up forms.
+- Submitting on a real company's form. Semi and Auto apply and the extension were tested on made-up forms. Choosing from lists was also tried on a real Greenhouse form, without sending it.
+- The extension on a real Workday page, because that needs an account.
+- A real mailbox. Reading replies was tested against a pretend mail server.
 - Claude and ChatGPT with a real key. They were tested against a pretend server. Ollama was tested for real.
 - macOS and Linux. The code is written for them, but it was only run on Windows 11.
 - iPhone access through Tailscale.
 
 ## Privacy
 
-Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi. With Claude or ChatGPT, job texts and resume lines go to that company. With Ollama they do not leave your computer. In Semi and Auto apply, your resume and answers go to the job site whose form is filled in.
+Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi. With Claude or ChatGPT, job texts and resume lines go to that company. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
 
 ## License
 

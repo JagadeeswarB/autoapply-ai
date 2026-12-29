@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "AutoApply AI helper",
+  "version": "1.0.0",
+  "description": "Fills in job forms with your approved answers from AutoApply AI on this computer. You check the form and press Submit.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://localhost/*"],
+  "action": {"default_popup": "popup.html", "default_title": "AutoApply AI"},
+  "icons": {"16": "icon16.png", "48": "icon48.png", "128": "icon128.png"}
+}

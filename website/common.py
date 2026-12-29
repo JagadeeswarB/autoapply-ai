@@ -11,11 +11,12 @@ from services import db, keys, llm, spam
 STATUS_COLOURS = {db.DRAFT: "orange", db.APPROVED: "blue", db.APPLIED: "green", db.INTERVIEW: "violet",
                   db.OFFER: "green", db.REJECTED: "gray", db.WITHDRAWN: "gray"}
 TASK_NAMES = {"search": "Job search", "source": "Career page check", "prepare": "Prepare application",
-              "fill": "Fill in form", "backup": "Backup", "learn": "Study plan"}
+              "fill": "Fill in form", "backup": "Backup", "learn": "Study plan",
+              "letter": "Cover letter", "interview": "Interview questions", "mail": "Reply check"}
 MODES = {
     db.MANUAL: ("Manual apply", "The website prepares everything. You open the job and apply there yourself."),
-    db.SEMI: ("Semi apply", "After you approve, the website fills in Lever and Ashby forms in a window. You check and "
-                            "press Submit."),
+    db.SEMI: ("Semi apply", "After you approve, the website fills in Lever, Ashby and Greenhouse forms in a window. You "
+                            "check and press Submit."),
     db.AUTO: ("Auto apply", "The website also approves and submits strong matches on Lever and Ashby, up to your daily "
                             "number. Everything unclear comes to you."),
 }
@@ -176,10 +177,10 @@ def active_tasks():
 def task_title(task):
     name = TASK_NAMES.get(task.kind, task.kind)
     with db.session() as s:
-        if task.kind == "prepare":
+        if task.kind in ("prepare", "interview"):
             job = s.get(db.Job, task.payload.get("job_id"))
         else:
-            application = s.get(db.Application, task.payload.get("application_id")) if task.kind == "fill" else None
+            application = s.get(db.Application, task.payload.get("application_id")) if task.kind in ("fill", "letter") else None
             job = application.job if application else None
         if job:
             return f"{name}: {job.code}, {job.title} at {job.company}"
@@ -280,8 +281,8 @@ def mode_choice(place):
         st.markdown(
             "- It sends applications in your name **without you reading them first**. A sent one cannot be taken back.\n"
             "- The fact check stops most added claims, but it can miss a small change in meaning.\n"
-            "- It works only on Lever and Ashby forms. LinkedIn, Naukri, Indeed and Greenhouse restrict automation, so "
-            "those are prepared for you to send.\n"
+            "- It works only on Lever and Ashby forms. Everything else is prepared, and you "
+            "send it yourself.\n"
             "- Each one waits 30 minutes first, so you can read or stop it. It is never sent if the spam check finds "
             "a warning, a required answer is blank, or the site shows a login or CAPTCHA.")
         agreed = st.checkbox("I understand, and I want the website to send applications for me",

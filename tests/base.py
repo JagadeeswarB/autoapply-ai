@@ -20,6 +20,6 @@ class TempHome(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.addCleanup(db.close)
         # A key set on the developer's computer must never be used by a test.
-        keys = patch.dict("os.environ", SERPAPI_KEY="", ANTHROPIC_API_KEY="", OPENAI_API_KEY="")
+        keys = patch.dict("os.environ", SERPAPI_KEY="", ANTHROPIC_API_KEY="", OPENAI_API_KEY="", MAIL_APP_PASSWORD="")
         keys.start()
         self.addCleanup(keys.stop)

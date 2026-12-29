@@ -34,13 +34,15 @@ page = st.navigation({
                   st.Page("applications.py", title="Applications", icon=":material/description:"),
                   st.Page("questions_page.py", title="Questions", icon=":material/quiz:"),
                   st.Page("tracker.py", title="Tracker", icon=":material/checklist:"),
+                  st.Page("replies.py", title="Replies", icon=":material/mark_email_read:"),
+                  st.Page("interview_page.py", title="Interview", icon=":material/forum:"),
                   st.Page("learn.py", title="Learn", icon=":material/school:")],
     "Set up": [st.Page("connections.py", title="Portals", icon=":material/link:"),
                st.Page("candidate.py", title="Profile", icon=":material/person:"),
                st.Page("agents_page.py", title="Agents", icon=":material/smart_toy:"),
                st.Page("settings.py", title="Settings", icon=":material/settings:"),
                st.Page("guide.py", title="Guide", icon=":material/help:")],
-})
+}, expanded=True)
 with st.sidebar:
     st.caption(f"{common.MODES[db.get_setting('apply_mode')][0]}, {db.get_setting('daily_jobs')} jobs a day")
     st.link_button("Sign out", "/logout", icon=":material/logout:", width="stretch")

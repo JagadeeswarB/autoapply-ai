@@ -3,20 +3,23 @@
 Nothing behind the login is served without a valid session, including files and the live connection.
 """
 import html
+import json
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import streamlit as st
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.requests import HTTPConnection
-from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
-from services import auth, db
+from services import auth, db, extension
 
 LOCAL_NAMES = {"localhost", "127.0.0.1"}
 OPEN_PATHS = {"/login", "/setup", "/logout", "/_stcore/health"}
+EXTENSION_PATHS = {f"/extension/{action}" for action in extension.ACTIONS}
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoApply AI</title><style>
@@ -118,6 +121,27 @@ async def logout(request):
     return response
 
 
+async def extension_request(request):
+    """The browser extension's requests. Ordinary web pages are refused, whatever they send."""
+    if _host(request) not in LOCAL_NAMES or (request.headers.get("origin") or "chrome-extension://").split("://")[0] not in \
+            ("chrome-extension", "moz-extension"):
+        return JSONResponse({"error": "Refused"}, status_code=403)
+    body = bytearray()
+    async for part in request.stream():
+        body += part
+        if len(body) > 2_000_000:
+            return JSONResponse({"error": "This page is too large."}, status_code=413)
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return JSONResponse({"error": "Unknown request"}, status_code=400)
+    status, answer = await run_in_threadpool(extension.answer, request.path_params["action"],
+                                             request.headers.get("x-autoapply-code", ""), data)
+    return JSONResponse(answer, status_code=status, headers={"Cache-Control": "no-store"})
+
+
 class LoginWall:
     """Refuses every request without a valid session, and any address that is not this website's own."""
 
@@ -131,7 +155,9 @@ class LoginWall:
         # A foreign name that points at this computer is a known trick for reaching local websites.
         if _host(connection) not in LOCAL_NAMES | ({_private_name()} - {""}):
             return await self._refuse(scope, receive, send, PlainTextResponse("Unknown address", status_code=421))
-        if scope["path"] not in OPEN_PATHS and not auth.valid_session(connection.cookies.get(auth.COOKIE)):
+        # The extension's few addresses check its own connection code instead of the login.
+        for_extension = scope["type"] == "http" and scope["method"] == "POST" and scope["path"] in EXTENSION_PATHS
+        if scope["path"] not in OPEN_PATHS and not for_extension and not auth.valid_session(connection.cookies.get(auth.COOKIE)):
             page = scope["type"] == "http" and scope["method"] == "GET" and "text/html" in connection.headers.get("accept", "")
             answer = RedirectResponse("/login", status_code=303) if page else PlainTextResponse("Sign in first", status_code=401)
             return await self._refuse(scope, receive, send, answer)
@@ -154,7 +180,7 @@ class LoginWall:
 
 app = st.App("website/main.py", middleware=[Middleware(LoginWall)], routes=[
     Route("/login", login, methods=["GET", "POST"]), Route("/setup", setup, methods=["GET", "POST"]),
-    Route("/logout", logout, methods=["GET"])])
+    Route("/logout", logout, methods=["GET"]), Route("/extension/{action}", extension_request, methods=["POST"])])
 
 if __name__ == "__main__":
     name = _private_name()

@@ -7,7 +7,7 @@
 | Python 3.10 or newer | Running the website |
 | One AI model: Ollama, a Claude API key or an OpenAI API key | Reading job descriptions and rewording resume lines |
 | A SerpApi key (optional) | The daily Google Jobs and Naukri search |
-| Microsoft Edge or Google Chrome (optional) | Semi and Auto apply |
+| Microsoft Edge or Google Chrome (optional) | PDFs, Semi and Auto apply, and the extension |
 
 It was built on Windows 11 with 8 GB of RAM. With `qwen3:4b` in Ollama, one tailored resume takes about 45 to 80 seconds there.
 
@@ -50,6 +50,23 @@ Claude and ChatGPT API use is billed by those companies. A normal chat subscript
 
 Each search day uses one SerpApi search for each job title, and one for Naukri. Settings has a monthly limit.
 
+## Browser extension
+
+1. In Chrome, open `chrome://extensions`. In Edge, open `edge://extensions`.
+2. Turn on **Developer mode**, press **Load unpacked**, and choose the `extension` folder inside this project.
+3. On the website, open **Portals** and press **Make a connection code**.
+4. Press the AutoApply icon in the browser and paste the code. If you use another port, change the address there too.
+
+The extension reads a page only when you press its button, and it talks only to the website on this computer. After an update, press the reload arrow on the extensions page.
+
+## Connect a mailbox
+
+1. Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) in your Google Account.
+2. Make an [app password](https://myaccount.google.com/apppasswords). Work and school accounts often do not allow one.
+3. On the website, open **Replies** and paste the 16 letters. Never use your normal password.
+
+Google [recommends](https://support.google.com/accounts/answer/185833) app passwords only when nothing else works, because one could open the whole mailbox. This website opens the inbox read-only. The app password is saved in `.env`, and you can delete it in your Google Account at any time. For another mail service, also type its IMAP server.
+
 ## Control the agents through MCP
 
 The Agents page shows the exact text to add to an MCP app, such as Claude Desktop. It looks like this:
@@ -58,7 +75,7 @@ The Agents page shows the exact text to add to an MCP app, such as Claude Deskto
 {"mcpServers": {"autoapply": {"command": "<python>", "args": ["<folder>/mcp_server/autoapply_mcp.py"]}}}
 ```
 
-There are 17 tools, for finding jobs, checking spam, explaining a match, preparing an application, answering new questions, suggesting what to learn, tracking, and pausing agents. Approving, sending and turning on Auto apply are left out, so only you can do those. The app you connect can read your jobs, applications and answers.
+There are 21 tools, for finding jobs, checking spam, explaining a match, preparing an application, writing a letter, preparing an interview, listing replies, answering new questions, suggesting what to learn, tracking, and pausing agents. Approving, sending and turning on Auto apply are left out, so only you can do those. The app you connect can read your jobs, applications and answers.
 
 ## Update
 
@@ -91,6 +108,9 @@ Use the Python in `.venv` if `start.py` made one. The tests use temporary folder
 
 | Problem | What to do |
 |---|---|
+| "The PDF could not be made" | Install Edge or Chrome, or send the Word file |
+| The extension says the website is not running | Start the website, and check the port in the extension |
+| The mail server did not accept the app password | Make a new app password. Changing your Google password deletes the old ones |
 | "The background worker is not running" | Stop and start the website. Look in `data/logs/worker.log` |
 | The Ollama test fails | Start Ollama and check that `ollama list` shows the model |
 | Forgotten password | Run `python -m services.auth reset`, then open the website on the computer |

@@ -1,7 +1,7 @@
-"""The form filler for Lever and Ashby.
+"""The form filler for Lever, Ashby and Greenhouse.
 
-Semi apply: it fills in an approved application and stops before Submit. Auto apply: it presses Submit too, but only
-when every required field was filled in. It never solves a CAPTCHA, signs in or agrees to anything for the user. All
+Semi apply: it fills in an approved application and stops before Submit. Auto apply, for Lever and Ashby only: it presses
+Submit too, but only when every required field was filled in. It never solves a CAPTCHA, signs in or agrees to anything for the user. All
 other sites stay prepare-only (see services/boards_rules.py).
 """
 import re
@@ -11,55 +11,20 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import sync_playwright
 
-from agents.preparer import answer_for
+from agents import form_answers
 from services import applications, autopilot, boards_rules, db, paths, questions
 from services.boards_rules import HOSTS
 
+PDF, WORD = "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 KEEP_OPEN_SECONDS = 30 * 60
 CONFIRM_SECONDS = 45
 SUBMIT = re.compile(r"^\s*submit( your| my)?( application)?\s*$", re.I)
 CONFIRMED = re.compile(r"application (was |has been |is )?(successfully )?(submitted|received)|thank(s| you) for (applying|your application)|"
                        r"(we have|we.ve) received your application", re.I)
 
-# Reads each visible field with its label. Nothing is changed.
-READ_FIELDS = """() => {
-  const seen = el => { const b = el.getBoundingClientRect(), s = getComputedStyle(el);
-    return b.width > 1 && b.height > 1 && s.visibility !== 'hidden' && s.display !== 'none'; };
-  const text = el => (el ? el.innerText || el.textContent || '' : '').replace(/\\s+/g, ' ').trim();
-  const label = el => {
-    // Lever writes the question beside the field. The field's own label is only "Yes" or "Type your response".
-    const question = el.closest('.application-question');
-    const own = question && text(question.querySelector('.application-label'));
-    if (own) return own;
-    if (['radio', 'checkbox'].includes(el.type)) {
-      const group = el.closest('fieldset, [role=group], [role=radiogroup], [class*=fieldEntry]');
-      const name = group && text(group.querySelector('legend, label'));
-      if (name) return name;
-    }
-    if (el.labels && el.labels.length) return text(el.labels[0]);
-    const by = el.getAttribute('aria-labelledby');
-    if (by) return by.split(' ').map(id => text(document.getElementById(id))).join(' ').trim();
-    if (el.getAttribute('aria-label')) return el.getAttribute('aria-label');
-    const box = el.closest('.application-question, .application-field, [class*=fieldEntry], fieldset');
-    return text(box && box.querySelector('.application-label, label, legend')) || el.placeholder || '';
-  };
-  return [...document.querySelectorAll('input, textarea, select')].map((el, index) => {
-    el.setAttribute('data-autoapply', index);
-    const name = label(el);
-    return {index, tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(), name: el.name || el.id || '',
-            label: name.replace(/[*✱]/g, '').trim(), filled: !!el.value, visible: seen(el), checked: !!el.checked,
-            option: ['radio', 'checkbox'].includes(el.type) ? text(el.labels && el.labels[0]) || el.value : '',
-            options: el.tagName === 'SELECT' ? [...el.options].map(o => o.text.trim()).filter(Boolean) : [],
-            required: el.required || el.getAttribute('aria-required') === 'true' || /[*✱]\\s*$/.test(name)};
-  });
-}"""
-
-
-# Every question the form marks as required, including ones built without an ordinary field.
-REQUIRED_LABELS = """() => [...document.querySelectorAll('label, legend, .application-label')].filter(el => {
-  const b = el.getBoundingClientRect();
-  return b.width > 1 && b.height > 1 && (/[*✱]\\s*$/.test(el.innerText || '') || /required/i.test(String(el.className)));
-}).map(el => el.innerText.replace(/[*✱]/g, '').replace(/\\s+/g, ' ').trim()).filter(Boolean)"""
+# The browser extension uses the same two files, so a form is read and filled in the same way everywhere.
+SCRIPTS = "\n".join((paths.CODE / "extension" / name).read_text(encoding="utf-8") for name in ("fields.js", "fill.js"))
+READ_FIELDS = "() => {" + SCRIPTS + "; return autoapplyFields(); }"
 
 
 def blocked_by(page):
@@ -74,72 +39,41 @@ def blocked_by(page):
     return ""
 
 
-def _upload_file(resume_file, answers):
-    """The resume under an ordinary name, because the employer sees it. Our own file names hold a job ID."""
-    name = next((item["answer"] for item in answers if item.get("field") == "full_name" and item["answer"]), "")
-    kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    return {"name": f"{paths.safe_name(name)}_Resume.docx" if name else "Resume.docx", "mimeType": kind,
-            "buffer": resume_file.read_bytes()}
+def _attach(page, fields, resume, letter):
+    """Attach the files under ordinary names, because the employer sees them. Our own file names hold a job ID."""
+    done = []
+    places = form_answers.uploads(fields)
+    for kind, file in (("resume", resume), ("letter", letter)):
+        if file and kind in places:
+            page.locator(f"[data-autoapply='{places[kind]}']").set_input_files(
+                {"name": file[0], "mimeType": PDF if file[0].endswith(".pdf") else WORD, "buffer": file[1]})
+            done += [kind.capitalize(), next(field["label"] for field in fields if field["index"] == places[kind])]
+    return done
 
 
-def fill_page(page, answers, resume_file):
-    """Fill in the open form from approved answers.
+def fill_page(page, answers, resume, letter=None):
+    """Fill in the open form from approved answers. resume and letter are (file name, bytes).
 
     Returns (labels filled, required questions left). Each question left is (label, choices).
     """
-    approved = {item["field"]: item["answer"] for item in answers if item.get("field") and item["answer"]}
-    exact = {" ".join(item["question"].lower().split()): item["answer"] for item in answers if item["answer"]}
-    done, left = [], {}
-
-    uploads = [field for field in page.evaluate(READ_FIELDS) if field["type"] == "file"]
-    upload = next((f for f in uploads if "resume" in f"{f['name']} {f['label']}".lower()
-                   or "cv" in f["label"].lower().split()), None)
-    if upload:
-        page.locator(f"[data-autoapply='{upload['index']}']").set_input_files(_upload_file(resume_file, answers))
-        done += ["Resume", upload["label"]]
+    attached = _attach(page, page.evaluate(READ_FIELDS), resume, letter)
+    if attached:
         page.wait_for_timeout(4000)  # these sites read the resume and may fill in fields themselves
-
     fields = page.evaluate(READ_FIELDS)
-    groups = {}
-    for field in fields:
-        kind, label = field["type"], field["label"]
-        if not field["visible"] or kind in ("hidden", "file", "submit", "button"):
-            continue
-        if kind in ("radio", "checkbox"):
-            groups.setdefault(field["name"] or label, []).append(field)
-            continue
-        value = exact.get(label.lower()) or answer_for(label, approved)[0]
-        if not value and "cover" in label.lower() and field["tag"] == "textarea":
-            value = exact.get("cover note", "")
-        box = page.locator(f"[data-autoapply='{field['index']}']")
-        if value and field["tag"] == "select":
-            match = next((option for option in field["options"] if option.lower() == value.lower()), None)
-            if match:
-                box.select_option(label=match)
-            value = match
-        elif value:
-            box.fill(value)
-        if value or field["filled"]:
-            done.append(label)
-        elif field["required"]:
-            left[label or "A field without a name"] = field["options"]
-    for members in groups.values():
-        label = members[0]["label"]
-        options = [member["option"] for member in members if member["option"]]
-        # Only the user's own approved answer to exactly this question picks a choice. Consent stays with the user.
-        value = "" if questions.CONSENT.search(label) else exact.get(label.lower(), "")
-        match = next((member for member in members if value and member["option"].lower() == value.lower()), None)
-        if match:
-            page.locator(f"[data-autoapply='{match['index']}']").check()
-        if match or any(member["checked"] for member in members):
-            done.append(label)
-        elif any(member["required"] for member in members):
-            left[label or "A choice"] = options
-    known = {" ".join(label.lower().split()) for label in [*done, *left]}
-    for label in page.evaluate(REQUIRED_LABELS):
-        if label.lower() not in known and not any(label.lower() in name or name and name in label.lower() for name in known):
-            left[label] = []
-    return done, list(left.items())
+    actions, done, left = form_answers.plan(fields, page.evaluate("() => autoapplyRequired()"), answers)
+    for action in actions:
+        box = page.locator(f"[data-autoapply='{action['index']}']")
+        if action["act"] == "text":
+            box.fill(action["value"])
+        elif action["act"] == "select":
+            box.select_option(label=action["value"])
+        elif action["act"] == "check":
+            box.check()
+        elif not page.evaluate("([index, value]) => autoapplyChoose(index, value)", [action["index"], action["value"]]):
+            done.remove(action["label"])
+            if next(field["required"] for field in fields if field["index"] == action["index"]):
+                left.append((action["label"], []))
+    return attached + done, [(label, choices) for label, choices in left if label not in attached]
 
 
 def open_browser(tool, headless=False):
@@ -161,9 +95,9 @@ def _checked(application_id, submit):
         mode = db.get_setting("apply_mode")
         if mode == db.MANUAL:
             raise ValueError("Form filling is turned off. Choose Semi apply or Auto apply in Settings.")
-        link = boards_rules.form_link(application.job)
+        link = boards_rules.form_link(application.job, boards_rules.AUTO if submit else tuple(HOSTS))
         if link is None:
-            raise ValueError("The application link does not lead to a Lever or Ashby form.")
+            raise ValueError("The application link does not lead to a form this website may fill in.")
         if link.source_id and s.get(db.Source, link.source_id).mode == "manual":
             raise ValueError("You chose to apply by hand at this company. Change it on the Portals page.")
         if application.submit_state:
@@ -175,11 +109,11 @@ def _checked(application_id, submit):
             if reasons:
                 raise ValueError("Not sent: " + "; ".join(reasons) + ".")
         return (link.kind, boards_rules.form_address(link.kind, link.url), application.answers,
-                applications.resume_path(application.resume), application.job.code)
+                *applications.files_to_send(application), application.job.code)
 
 
 def fill(application_id, progress, submit=False, headless=False, keep_open=KEEP_OPEN_SECONDS):
-    kind, address, answers, resume_file, code = _checked(application_id, submit)
+    kind, address, answers, resume, letter, code = _checked(application_id, submit)
     with sync_playwright() as tool:
         browser = open_browser(tool, headless)
         page = browser.new_page(no_viewport=True)
@@ -187,10 +121,10 @@ def fill(application_id, progress, submit=False, headless=False, keep_open=KEEP_
             progress("Form filler: opening the form")
             page.goto(address, wait_until="domcontentloaded", timeout=60000)
             page.wait_for_timeout(3000)
-            if urlsplit(page.url).hostname != HOSTS[kind]:
+            if urlsplit(page.url).hostname not in HOSTS[kind]:
                 raise ValueError("The site sent the form to another address, so nothing was filled in.")
             stop = blocked_by(page)
-            done, left = ([], []) if stop else fill_page(page, answers, resume_file)
+            done, left = ([], []) if stop else fill_page(page, answers, resume, letter)
             if submit:
                 return _submit(application_id, page, stop, left, code, progress)
             return _hand_over(application_id, browser, page, stop, done, left, progress, keep_open)
@@ -220,7 +154,7 @@ def _hand_over(application_id, browser, page, stop, done, left, progress, keep_o
     confirmed, end = False, time.time() + keep_open
     while time.time() < end and browser.is_connected() and not page.is_closed():
         page.wait_for_timeout(1000)
-        if not confirmed and page.url.rstrip("/").endswith("/thanks"):
+        if not confirmed and page.url.split("?")[0].rstrip("/").endswith(("/thanks", "/confirmation")):
             confirmed = True
             applications.add_event(application_id, f"The site showed its thank-you page: {page.url}")
     return "Window closed. If you pressed Submit, mark the application as applied."

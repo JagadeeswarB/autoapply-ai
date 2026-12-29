@@ -37,6 +37,10 @@ DEFAULT_SETTINGS = {
     "auto_prepare_min_score": 60,
     "follow_up_days": 7,
     "private_address": "",
+    "resume_design": "",
+    "mail_address": "",
+    "mail_server": "",
+    "extension_token": "",
 }
 
 
@@ -130,6 +134,7 @@ class Application(Base):
     submit_state: Mapped[str] = mapped_column(String(10), default="")
     hold: Mapped[bool] = mapped_column(Boolean, default=False)  # never send this one automatically
     approved_by: Mapped[str] = mapped_column(String(10), default="")  # you, or auto
+    design: Mapped[str] = mapped_column(String(20), default="")  # a PDF design, or empty for the Word file
     created: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
     job: Mapped[Job] = relationship(lazy="joined")
@@ -163,6 +168,30 @@ class Learning(Base):
     state: Mapped[str] = mapped_column(String(20), default="learning")  # learning, learned
     plan: Mapped[list] = mapped_column(JSON, default=list)
     updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class InterviewPrep(Base):
+    """Likely questions for one job, and the answers the user wrote for them."""
+    __tablename__ = "interview_prep"
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), primary_key=True)
+    questions: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class Reply(Base):
+    """An email that looks like an employer's answer to an application. Only these emails are kept."""
+    __tablename__ = "replies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    message_id: Mapped[str] = mapped_column(String(400), unique=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # received, interview, offer, rejected, other
+    sender: Mapped[str] = mapped_column(String(300))
+    subject: Mapped[str] = mapped_column(Text)
+    snippet: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime] = mapped_column(DateTime)
+    state: Mapped[str] = mapped_column(String(10), default="new")  # new, accepted, ignored
+    application: Mapped["Application"] = relationship(lazy="joined")
 
 
 class Task(Base):
@@ -204,6 +233,7 @@ NEW_COLUMNS = [
     ("applications", "submit_state", "VARCHAR(10) NOT NULL DEFAULT ''"),
     ("applications", "hold", "BOOLEAN NOT NULL DEFAULT 0"),
     ("applications", "approved_by", "VARCHAR(10) NOT NULL DEFAULT ''"),
+    ("applications", "design", "VARCHAR(20) NOT NULL DEFAULT ''"),
 ]
 
 

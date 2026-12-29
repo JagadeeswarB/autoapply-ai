@@ -4,7 +4,7 @@ import streamlit as st
 from sqlalchemy import func, select
 
 from agents import boards
-from services import applications, db, keys, learning, profile, questions, setup
+from services import applications, db, interview, keys, learning, mail, profile, questions, setup
 from website import common
 
 with db.session() as s:
@@ -25,6 +25,9 @@ unclear = [item for item in everything if item.submit_state == "unknown"]
 drafts = [item for item in everything if item.status == db.DRAFT and not item.submit_state]
 ready = [item for item in everything if item.status == db.APPROVED and not item.submit_state]
 due = [item for item in everything if item.status == db.APPLIED and item.follow_up_on and item.follow_up_on <= date.today()]
+replies = mail.new_replies()
+meeting = next((item for item in everything if item.status == db.INTERVIEW and not (
+    (prep := interview.get(item.job_id)) and prep.notes)), None)
 asked, blank = questions.unanswered(), setup.blank_details()
 count = lambda *names: sum(item.status in names for item in everything)
 
@@ -39,10 +42,21 @@ def number(rows, one, many):
     return f"{len(rows)} {one if len(rows) == 1 else many}"
 
 
+def open_interview(job_id):
+    st.session_state["interview_job"] = job_id
+    st.switch_page("interview_page.py")
+
+
 # The single most useful thing to do now, in order of urgency.
 if unclear:
     now = ("Check one application", f"Submit was pressed for {unclear[0].job.title}, but the site did not confirm it.",
            "Check it", lambda: common.open_application(unclear[0].id))
+elif replies:
+    now = (f"Read {number(replies, 'new reply', 'new replies')}",
+           f"{replies[0].application.job.company}: {replies[0].subject[:120]}", "Read it", lambda: st.switch_page("replies.py"))
+elif meeting:
+    now = ("Prepare for your interview", f"{meeting.job.title} at {meeting.job.company}. Likely questions are waiting for your answers.",
+           "Prepare", lambda: open_interview(meeting.job_id))
 elif asked:
     now = (f"Answer {number(asked, 'new question', 'new questions')}",
            "Job forms asked something your Profile does not cover. You answer once, and it is remembered.",

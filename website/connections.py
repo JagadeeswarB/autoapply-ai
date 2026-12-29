@@ -4,7 +4,7 @@ import streamlit as st
 from sqlalchemy import func, select
 
 from agents import boards, finder, naukri
-from services import boards_rules, db, keys
+from services import boards_rules, db, extension, keys, paths
 from website import common
 
 common.head("Portals", "Where your jobs come from, and what each site allows this website to do.")
@@ -103,13 +103,36 @@ for source in sources:
                 db.add_task("source", source_id=source.id)
                 st.rerun()
 
+st.subheader("Browser extension")
+with st.container(border=True, key="card_extension"):
+    st.write("The extension fills in job forms on the page you have open, such as Workday or a company's own site, when you press its "
+             "button. It uses the resume and answers you approved. It never presses Next or Submit. It can also save a job you are reading.")
+    linked = bool(db.get_setting("extension_token"))
+    with st.expander("How to add it", expanded=not linked):
+        st.markdown("1. In Chrome, open `chrome://extensions`. In Edge, open `edge://extensions`.\n"
+                    "2. Turn on **Developer mode**, then press **Load unpacked**.\n"
+                    "3. Choose this folder:")
+        st.code(str(paths.CODE / "extension"), language=None)
+        st.markdown("4. Make a connection code below, press the AutoApply icon in the browser, and paste the code there.")
+    with st.container(horizontal=True):
+        if st.button("Make a new connection code" if linked else "Make a connection code", type="secondary" if linked else "primary",
+                     help="An earlier code stops working."):
+            st.session_state["extension_code"] = extension.new_code()
+        if linked and st.button("Disconnect the extension"):
+            extension.disconnect()
+            st.session_state.pop("extension_code", None)
+            st.rerun()
+    if code := st.session_state.pop("extension_code", ""):
+        st.code(code, language=None)
+        st.caption("It is shown only this once. Anyone with it on this computer could read your approved answers.")
+
 st.subheader("What each site allows")
 st.table([
-    {"Site": "Lever, Ashby", "Jobs come from": "The company's public list", "Manual": "Yes", "Semi": "Yes", "Auto": "Yes"},
-    {"Site": "Greenhouse", "Jobs come from": "The company's public list", "Manual": "Yes", "Semi": "No", "Auto": "No"},
-    {"Site": "Naukri", "Jobs come from": "One Google search a day, or a pasted page", "Manual": "Yes", "Semi": "No", "Auto": "No"},
-    {"Site": "LinkedIn, Indeed", "Jobs come from": "Google Jobs, or a pasted page", "Manual": "Yes", "Semi": "No", "Auto": "No"},
-    {"Site": "Workday and others", "Jobs come from": "Google Jobs, or a pasted page", "Manual": "Yes", "Semi": "No", "Auto": "No"},
+    {"Site": "Lever, Ashby", "Manual": "Yes", "Semi": "Yes", "Auto": "Yes", "Extension": "Yes"},
+    {"Site": "Greenhouse", "Manual": "Yes", "Semi": "Yes", "Auto": "No", "Extension": "Yes"},
+    {"Site": "Workday, other company sites", "Manual": "Yes", "Semi": "No", "Auto": "No", "Extension": "Yes"},
+    {"Site": "LinkedIn, Naukri, Indeed", "Manual": "Yes", "Semi": "No", "Auto": "No", "Extension": "No"},
 ])
-st.caption("LinkedIn, Naukri, Indeed and Greenhouse restrict automation in their terms. Everything is still prepared for them: "
-           "the tailored resume, your answers and the link. This website never asks for your password on any of these sites.")
+st.caption("LinkedIn, Naukri and Indeed restrict automation in their terms, and LinkedIn names browser extensions. Greenhouse's account "
+           "agreement bars automated means, so nothing is sent there without you. Workday needs your own account at each company, so you "
+           "sign in and stay in control. This website never asks for your password on any job site.")

@@ -43,7 +43,7 @@ def blockers(s, application):
         reasons.append("Submit was already pressed once")
     if application.hold:
         reasons.append("you or the form filler set it aside for you")
-    link = boards_rules.form_link(job)
+    link = boards_rules.form_link(job, boards_rules.AUTO)
     if link is None:
         reasons.append("this site does not allow it, so you apply yourself")
     elif link.source_id and s.get(db.Source, link.source_id).mode == "manual":

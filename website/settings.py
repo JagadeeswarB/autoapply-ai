@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 import streamlit as st
 
-from services import auth, autopilot, backup, db, job_store, keys, llm
+from services import auth, autopilot, backup, db, designs, job_store, keys, llm
 from website import common
 
 common.head("Settings", "How the website finds, prepares and sends applications.")
@@ -55,6 +55,10 @@ with st.form("settings"):
     daily = st.number_input("Most applications you can approve in a day", 1, 100,
                             db.get_setting("daily_application_limit"))
     follow = st.number_input("Days until a follow-up reminder", 1, 60, db.get_setting("follow_up_days"))
+    names = ["", *designs.DESIGNS]
+    design = st.selectbox("Send new resumes as", names, names.index(db.get_setting("resume_design")),
+                          format_func=lambda item: designs.DESIGNS.get(item, "Word file, in your own design"),
+                          help="You can choose another design for each application.")
     st.markdown("#### iPhone")
     address = st.text_input("Private Tailscale address", db.get_setting("private_address"),
                             placeholder="https://computer.example.ts.net",
@@ -71,6 +75,7 @@ with st.form("settings"):
                                ("search_location", location.strip()), ("monthly_search_limit", int(monthly)),
                                ("auto_prepare_min_score", int(least)),
                                ("daily_application_limit", int(daily)), ("follow_up_days", int(follow)),
+                               ("resume_design", design),
                                ("private_address", f"https://{name}" if name else "")):
                 db.set_setting(key, value)
             if serp.strip():

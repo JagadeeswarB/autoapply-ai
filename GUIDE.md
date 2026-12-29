@@ -11,8 +11,8 @@ The first time, five short steps ask for your AI model, resume, details, the job
 1. At 07:00 the website looks for new jobs. If the computer was off, it does this at the next start.
 2. It gives each job an ID, checks it for spam, scores it, and prepares the best ones up to your daily number. The number is 3 until you change it.
 3. **Home** shows the most useful next step.
-4. In **Applications**, read each changed resume line. Put back your own wording with one press. Fill in blank answers.
-5. Approve and apply. An approval covers that exact resume and those answers, so any edit cancels it.
+4. In **Applications**, read each changed resume line and the cover letter. Put back your own wording with one press. Fill in blank answers. Choose the Word file or a PDF in **Design**.
+5. Approve and apply. An approval covers that exact resume, design, letter and answers, so any edit cancels it.
 6. The **Tracker** finds any application by its job ID and reminds you to follow up after 7 days.
 
 ## Choose how to apply
@@ -20,10 +20,30 @@ The first time, five short steps ask for your AI model, resume, details, the job
 Change this in **Settings**.
 
 - **Manual apply:** open the job, attach the tailored resume, copy your answers, apply, then press **I have applied**.
-- **Semi apply:** approve, then the form opens in a window and is filled in. Check it and press Submit yourself. Attaching the resume already sends the file to that site.
+- **Semi apply:** approve, then the Lever, Ashby or Greenhouse form opens in a window and is filled in. Check it and press Submit yourself. Attaching the resume already sends the file to that site.
 - **Auto apply:** strong matches on Lever and Ashby are approved and sent for you. You have 30 minutes to read or stop each one. Turning it off also stops the ones that are waiting.
 
 If a site does not confirm that an application arrived, the website asks you to check. It never submits twice.
+
+## The browser extension
+
+It fills in the job form on the page you have open. [Setup](docs/SETUP.md#browser-extension) shows how to add it.
+
+1. Approve the application on the website.
+2. Open the form in your browser. Sign in there if the site asks.
+3. Press the AutoApply icon, check that the right application is chosen, and press **Fill in this page**.
+4. Check everything, then press Next or Submit yourself. On a form with several steps, press the button again on each one.
+5. Press **I have applied**.
+
+It can also save the job you are reading, so you don't need to paste it. If a form sits inside another page, open it in its own tab first. It does not work on LinkedIn, Naukri and Indeed.
+
+## Replies from employers
+
+**Replies** reads your inbox every three hours once you connect it. It shows emails from companies you applied to, with a guess such as Interview or Rejected. Press the button to move the application, or keep its status. It can miss an email that does not name the company, and its guess can be wrong.
+
+## Prepare for an interview
+
+When you move an application to Interview, **Interview** gets likely questions, short advice and a matching line of your resume. Write your own short answers and practise them. The questions are guesses by the AI model.
 
 ## Pages that help you improve
 
@@ -32,16 +52,18 @@ If a site does not confirm that an application arrived, the website asks you to 
 
 ## What each site allows
 
-| Site | Jobs come from | Applying |
-|---|---|---|
-| Lever, Ashby | The company's public job list | Manual, Semi or Auto |
-| Greenhouse | The company's public job list | Manual. The answers follow the form's own questions |
-| Naukri | One Google search a day for Naukri posts, or a page you paste | Manual |
-| LinkedIn, Indeed | Google Jobs, or a page you paste | Manual |
-| Workday and others | Google Jobs, or a page you paste | Manual |
+| Site | Jobs come from | Applying | Extension |
+|---|---|---|---|
+| Lever, Ashby | The company's public job list | Manual, Semi or Auto | Yes |
+| Greenhouse | The company's public job list | Manual or Semi | Yes |
+| Workday and others | Google Jobs, the extension, or a page you paste | Manual | Yes |
+| Naukri | One Google search a day for Naukri posts, or a page you paste | Manual | No |
+| LinkedIn, Indeed | Google Jobs, or a page you paste | Manual | No |
 
 - **Naukri** limits automated reading of its pages, so the website never opens them. Google shows only a short summary of each post. To tailor a resume for one, open it, copy the description and paste it on that job.
-- **Greenhouse** is not filled in because the [MyGreenhouse agreement](https://my.greenhouse.io/users/agreement) bars automated means. It is unclear whether that also covers company forms.
+- **LinkedIn** [does not permit](https://www.linkedin.com/help/linkedin/answer/a1341387) browser extensions or bots that copy data or automate activity, and it can restrict accounts.
+- **Greenhouse** bars automated means in its [MyGreenhouse agreement](https://my.greenhouse.io/users/agreement). That covers MyGreenhouse accounts and does not mention the companies' own forms. So forms are filled in while you watch, but never sent without you.
+- **Workday** needs a separate account at each company, so the website never opens it. Workday's [terms](https://www.workday.com/en-us/legal/site-terms.html) for its own sites bar outside applications without consent. It is unclear whether that covers company career sites, so the extension only fills in a page when you press its button.
 - **Lever and Ashby** publish terms for employers ([Lever](https://www.lever.co/legal/terms-of-service), [Ashby](https://www.ashbyhq.com/resources/terms)), and no rule for applicants was found. An employer can still have its own rule.
 
 ## Spam check

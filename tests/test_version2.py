@@ -280,7 +280,7 @@ class AutoApplyTests(TempHome):
         self.site = Server(self, lambda method, path, body: (
             200, "text/html", self.after if method == "POST" else FORM.replace("[extra]", self.extra)))
         for patcher in (patch.object(boards_rules, "form_address", return_value=f"{self.site.address}/apply"),
-                        patch.dict(boards_rules.HOSTS, lever="127.0.0.1"), patch.object(filler, "CONFIRM_SECONDS", 3)):
+                        patch.dict(boards_rules.HOSTS, lever=("127.0.0.1",)), patch.object(filler, "CONFIRM_SECONDS", 3)):
             patcher.start()
             self.addCleanup(patcher.stop)
         autopilot.turn_on()
