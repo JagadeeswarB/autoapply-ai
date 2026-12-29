@@ -48,7 +48,7 @@ Add keys on the website. They are saved in the `.env` file, which Git ignores. Y
 
 Claude and ChatGPT API use is billed by those companies. A normal chat subscription is not the same as an API key.
 
-Each search day uses one SerpApi search for each job title, and one for Naukri. Settings has a monthly limit.
+Each search day uses one SerpApi search for each job title, and one for Naukri. Looking up interview rounds uses one for each company you apply to. Settings has a monthly limit.
 
 ## Browser extension
 
@@ -75,7 +75,7 @@ The Agents page shows the exact text to add to an MCP app, such as Claude Deskto
 {"mcpServers": {"autoapply": {"command": "<python>", "args": ["<folder>/mcp_server/autoapply_mcp.py"]}}}
 ```
 
-There are 22 tools, for finding jobs, checking spam, explaining a match, preparing an application, writing a letter, preparing an interview, listing replies, asking the career adviser, answering new questions, suggesting what to learn, tracking, and pausing agents. Approving, sending and turning on Auto apply are left out, so only you can do those. The app you connect can read your jobs, applications and answers.
+There are 24 tools, for finding jobs, checking spam, explaining a match, preparing an application, writing a letter, preparing an interview, reading interview rounds, drafting a message, listing replies, asking the career adviser, answering new questions, suggesting what to learn, tracking, and pausing agents. Approving, sending and turning on Auto apply are left out, so only you can do those. The app you connect can read your jobs, applications and answers.
 
 ## Update
 

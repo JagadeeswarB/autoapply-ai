@@ -2,7 +2,7 @@
 
 AutoApply AI is a job-search assistant that runs on your own computer. It finds jobs, checks them for spam, scores them against your resume, makes a tailored resume and cover letter for each one, helps you apply and keep track, and prepares you for the interview.
 
-![Home page with the next step, progress and best matches](docs/images/home.png)
+![Home page with a map of your matches, where nearer dots fit you better](docs/images/home.png)
 
 *All names, companies and jobs in the pictures are made up.*
 
@@ -15,9 +15,11 @@ AutoApply AI is a job-search assistant that runs on your own computer. It finds 
 - **Tailors your resume** for the best matches, up to the daily number you choose. A fact check rejects lines that add skills, numbers or claims you did not write. Your own resume file is never changed.
 - **Writes a cover letter** for each job from lines of your own resume. Every sentence is checked against its line.
 - **Makes PDFs** in three designs, or keeps the Word file in your own design.
+- **Shows the likely interview rounds** after you apply. What pages report about that company, with links and dates, is kept apart from what is typical for the role. If nothing is found, it says so.
 - **Prepares you for interviews** with likely questions, advice and matching lines from your resume.
+- **Helps you get hired faster.** It puts new, strong matches first, drafts referral requests and follow-ups for you to send, writes LinkedIn profile text from your resume, and shows which sites and roles get you interviews.
 - **Tracks applications by itself** when a job site or an email clearly confirms them. If it is not sure, it asks you.
-- **Finds employers' replies** in Gmail or another mailbox, read-only, and suggests the new status, such as Interview.
+- **Finds employers' replies and job alerts** in Gmail or another mailbox, read-only. It suggests the new status, such as Interview, and adds suitable jobs from alert emails.
 - **Answers career questions** about offers, salary talks and interviews, from notes with sources. The sums are done by code, not by the AI.
 - **Fills in forms in your browser** with a small [extension](docs/SETUP.md#browser-extension) for Chrome and Edge. You press Submit.
 - **Suggests what to learn** from the skills that suitable jobs ask for and your resume lacks. It never adds them to your resume.
@@ -74,7 +76,7 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 
 | Jobs | A tailored resume to review |
 |---|---|
-| ![Job list with IDs, match scores and skills](docs/images/jobs.png) | ![Changed resume lines beside the originals](docs/images/applications.png) |
+| ![Job list with match scores, and the chosen job beside it](docs/images/jobs.png) | ![One changed resume line with the original above it](docs/images/applications.png) |
 
 | A PDF design | Interview questions |
 |---|---|
@@ -84,9 +86,9 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 |---|---|
 | ![The adviser's sums and advice for an offer](docs/images/adviser.png) | ![Study plan for a missing skill](docs/images/learn.png) |
 
-| On a phone |
-|---|
-| <img src="docs/images/phone.png" alt="Job list on a phone in dark mode" width="260"> |
+| Interview rounds | On a phone |
+|---|---|
+| ![Interview rounds reported for a company, with sources](docs/images/rounds.png) | <img src="docs/images/phone.png" alt="Home on a phone with the nearest jobs as a list" width="260"> |
 
 ## Documentation
 
@@ -98,15 +100,15 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 
 - Submitting on a real company's form. Semi and Auto apply and the extension were tested on made-up forms, and so was noticing a site's confirmation. Choosing from lists was also tried on a real Greenhouse form, without sending it.
 - The extension on a real Workday page, because that needs an account.
-- A real mailbox. Reading replies was tested against a pretend mail server.
+- A real mailbox. Reading replies and job alerts was tested against a pretend mail server and made-up emails. Real alert emails may be laid out differently, and then their jobs are left out.
 - Claude and ChatGPT with a real key. They were tested against a pretend server. Ollama was tested for real.
 - macOS and Linux. The code is written for them, but it was only run on Windows 11.
 - iPhone access through Tailscale.
 
 ## Privacy
 
-Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi. With Claude or ChatGPT, job texts and resume lines go to that company. So do your questions to the Adviser, and your salary figures only if you allow it. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
+Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi, and looking up interview rounds sends a company name and a role. With Claude or ChatGPT, job texts and resume lines go to that company. So do your questions to the Adviser, and your salary figures only if you allow it. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
 
 ## License
 
-[MIT](LICENSE). One package it uses, PyMuPDF, has its own license (AGPL or commercial), which matters if you distribute a product that includes it.
+[MIT](LICENSE). One package it uses, PyMuPDF, has its own license (AGPL or commercial), which matters if you distribute a product that includes it. The font Instrument Sans is under the [SIL Open Font License](website/static/OFL.txt).

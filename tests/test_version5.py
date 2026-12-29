@@ -1,0 +1,187 @@
+"""Interview rounds, messages, what gets replies, the LinkedIn text and job alerts. Google and the mailbox are pretend ones."""
+import imaplib
+from datetime import date, datetime, timedelta
+from email.message import EmailMessage
+from unittest.mock import patch
+
+import worker
+from agents import finder
+from services import alerts, applications, db, insights, job_store, keys, linkedin, mail, outreach, profile, rounds
+from tests.test_resume_workflow import JD
+from tests.test_version3 import DETAILS, Home, Mailbox, message
+
+RESULTS = [
+    {"title": "Acme Analytics Data Scientist Interview Questions", "link": "https://www.glassdoor.co.in/x", "date": "3 Mar 2026",
+     "snippet": "The process had 4 rounds: an online test, two technical rounds and an HR round."},
+    {"title": "My Acme Analytics interview experience", "link": "https://medium.com/y", "snippet": "Online assessment, then a managerial round."},
+    {"title": "Acme Tools interview questions", "link": "https://a.example/z", "snippet": "Acme Analytics is another company. Coding round."},
+    {"title": "Acme Analytics careers", "link": "https://acme.example", "snippet": "Interview with us in 9 rounds"},
+    {"title": "Acme Analytics interview", "link": "javascript:alert(1)", "snippet": "HR round"}]
+
+
+class RoundsTests(Home):
+    def setUp(self):
+        super().setUp()
+        keys.save(keys.SERPAPI, "k" * 40)
+        self.number = self.application("Acme Analytics Pvt Ltd")
+        self.job = self.read(self.number).job
+
+    def test_only_pages_about_this_company_are_kept(self):
+        with patch.object(rounds, "web_search", return_value=RESULTS) as search:
+            self.assertIn("2 pages", rounds.look_up(self.job.id))
+            self.assertIn("already looked up", rounds.look_up(self.job.id, by_itself=True))
+        self.assertEqual(search.call_count, 1)
+        self.assertFalse(search.call_args.kwargs["recent"])
+        self.assertEqual(finder.searches_used(), 1)
+        found = rounds.reported(self.job)
+        self.assertEqual(rounds.mentions(found.pages)[0], ("Online test", 2))
+        self.assertEqual([page["count"] for page in found.pages], [4, 0])
+        self.assertEqual([page["date"] for page in found.pages], ["3 Mar 2026", ""])
+
+    def test_nothing_found_is_said_and_searches_for_jobs_come_first(self):
+        db.set_setting("monthly_search_limit", 5)
+        with patch.object(rounds, "web_search", return_value=[]) as search:
+            self.assertIn("kept for finding jobs", rounds.look_up(self.job.id, by_itself=True))
+            search.assert_not_called()
+            self.assertIn("No interview reports", rounds.look_up(self.job.id))
+        self.assertEqual(rounds.reported(self.job).pages, [])
+
+    def test_hidden_companies_and_role_families(self):
+        self.job.company = "A Client of Analytics Vidhya"
+        self.assertFalse(rounds.can_look_up(self.job))
+        for title, words in (("Senior Data Scientist", "data science"), ("AI Engineer", "data science"), ("Backend Developer", "software"), ("Sales Head", "most")):
+            self.job.title = title
+            guide = rounds.typical(self.job)
+            self.assertIn(words, guide["name"])
+            self.assertTrue(guide["url"].startswith("https://"))
+
+    def test_it_starts_after_applying(self):
+        db.set_setting("ai_provider", "ollama")
+        applications.set_status(self.number, db.APPLIED, elsewhere=True)
+        with db.session() as s:
+            self.assertEqual([task.kind for task in s.query(db.Task)], ["rounds", "interview"])
+        with patch.object(rounds, "web_search", return_value=RESULTS):
+            worker.run_next()
+        self.assertEqual(len(rounds.reported(self.job).pages), 2)
+
+
+class FasterTests(Home):
+    def test_messages_say_only_what_is_true(self):
+        profile.save({**DETAILS, "current_title": "Analyst"})
+        number = self.application()
+        texts = {kind: outreach.write(kind, self.read(number)) for kind in outreach.KINDS}
+        self.assertIn("I work as an Analyst with 4 years of experience.", texts["referral"])
+        self.assertIn("I am interested in the Data Scientist role at Acme", texts["referral"])
+        for text in texts.values():
+            self.assertNotIn("90000", text)
+            self.assertNotIn("  ", text)
+            self.assertTrue(text.endswith("Sample Person"))
+        applications.set_status(number, db.APPLIED, elsewhere=True, applied_on=date.today() - timedelta(days=9))
+        item = self.read(number)
+        self.assertEqual(outreach.best_kind(item), "follow_up")
+        self.assertIn("I applied for the Data Scientist role at Acme on", outreach.write("follow_up", item))
+        outreach.mark_sent(number, "follow_up")
+        item = self.read(number)
+        self.assertEqual((item.contacted, item.follow_up_on), (date.today(), date.today() + timedelta(days=7)))
+        self.assertEqual(outreach.best_kind(item), "referral")
+
+    def test_new_strong_jobs_come_first(self):
+        def job(posted, score, seen=0, first=30):
+            now = datetime.now()
+            return db.Job(posted=posted, score=score, last_seen=now - timedelta(days=seen), first_seen=now - timedelta(days=first))
+        self.assertEqual([job_store.age_days(job(text, 0, 2)) for text in ("5 hours ago", "4 days ago", "yesterday", "30+ days ago", "")], [2, 6, 3, 32, 30])
+        self.assertEqual(job_store.age_days(job((date.today() - timedelta(days=8)).isoformat(), 0)), 8)
+        order = sorted([job("9 days ago", 85), job("1 day ago", 80), job("1 day ago", 60), job("9 days ago", 72)], key=job_store.rank, reverse=True)
+        self.assertEqual([item.score for item in order], [80, 85, 72, 60])
+
+    def test_replies_are_compared_only_with_enough_applications(self):
+        old = date.today() - timedelta(days=20)
+        for index in range(12):
+            number = self.application(f"Firm {index} Labs", link=f"https://jobs.lever.co/f{index}/1", kind="lever" if index < 6 else "naukri")
+            applications.set_status(number, db.APPLIED, elsewhere=True, applied_on=old if index != 11 else date.today())
+            if index < 3:
+                applications.set_status(number, db.INTERVIEW)
+            if index == 8:
+                self.assertEqual(insights.replies()[2], {})
+        counted, good, topics = insights.replies()
+        self.assertEqual((counted, good), (11, 3))
+        self.assertEqual(topics, {"Job site": [("Company career page", 6, 3), ("Naukri", 5, 0)]})
+
+    def test_linkedin_text_is_the_users_own(self):
+        profile.save({**DETAILS, "current_title": "Data Analyst"})
+        self.application()
+        headline, about = linkedin.headline(), linkedin.about()
+        self.assertTrue(headline.startswith("Data Analyst | ") and headline.endswith("| 4 years"), headline)
+        self.assertLessEqual(len(headline), linkedin.HEADLINE)
+        self.assertLessEqual(len(about), linkedin.ABOUT)
+        resume = profile.resume_text().lower()
+        for line in about.split("\n"):
+            if line.startswith("• I "):
+                self.assertIn(line.removeprefix("• I ").rstrip(".").lower(), resume)
+        self.assertNotIn("sample@example.com", about)
+
+
+ALERT = """<html><head><style>.a{}</style></head><body><p>Your job alert for data scientist</p><table>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4123456789/?trackingId=abc&midToken=SECRET"><img></a></td>
+<td><a href="https://www.linkedin.com/comm/jobs/view/4123456789/?trackingId=def"><span>Senior Data</span> <span>Scientist</span></a>
+<p>Acme Analytics &middot; Chennai, Tamil Nadu (Hybrid)</p><p>12 connections</p></td></tr>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4123456790/?x=1">Truck Driver</a><p>Roads Ltd · Pune</p></td></tr>
+<tr><td><a href="https://t.example/r?url=https%3A%2F%2Fin.indeed.com%2Fviewjob%3Fjk%3D0123456789abcdef%26from%3Dja">Machine Learning Engineer</a><div>Globex</div><div>Bengaluru</div></td></tr>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4123456791/">View job</a></td></tr></table>
+<a href="https://www.linkedin.com/comm/jobs/search">See all jobs</a><p>Data Scientist</p></body></html>"""
+
+
+def alert(sender, html, number):
+    item = EmailMessage()
+    item["From"], item["To"], item["Subject"], item["Message-ID"] = sender, "me@gmail.com", "Data scientist: 3 new jobs", f"<alert{number}@example>"
+    item["Date"] = datetime.now().astimezone()
+    item.set_content("See the web version")
+    item.add_alternative(html, subtype="html")
+    return item.as_bytes()
+
+
+class AlertTests(Home):
+    def test_jobs_in_an_alert(self):
+        found = alerts.jobs_in(ALERT)
+        self.assertEqual([(job["title"], job["company"], job["location"]) for job in found], [
+            ("Senior Data Scientist", "Acme Analytics", "Chennai, Tamil Nadu (Hybrid)"), ("Truck Driver", "Roads Ltd", "Pune"),
+            ("Machine Learning Engineer", "Globex", "Bengaluru")])
+        self.assertEqual(found[0]["url"], "https://www.linkedin.com/jobs/view/4123456789/")
+        self.assertEqual(found[2]["url"], "https://in.indeed.com/viewjob?jk=0123456789abcdef")
+        for address in ("https://evil-linkedin.com/jobs/view/4123456789", "https://www.linkedin.com/feed", "javascript:x"):
+            self.assertIsNone(alerts.job_address(address), address)
+
+    def test_suitable_jobs_are_saved_once(self):
+        Mailbox.calls = []
+        Mailbox.mails = [alert("LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>", ALERT, 1), alert("Fake <x@linkedin.com.evil.example>", ALERT, 2)]
+        with patch.object(imaplib, "IMAP4_SSL", Mailbox):
+            mail.connect("me@gmail.com", "abcdefghijklmnop")
+            self.assertEqual(mail.check(), "No new replies, and 2 new jobs from alerts")
+            self.assertEqual(mail.check(), "No new replies")
+            db.set_setting("mail_alerts", False)
+            self.assertEqual(mail.check(), "No sent applications to check yet")
+        self.assertTrue(all(call[1] for call in Mailbox.calls if call[0] == "readonly"))
+        with db.session() as s:
+            jobs = {job.title: job for job in s.query(db.Job)}
+            self.assertEqual(set(jobs), {"Senior Data Scientist", "Machine Learning Engineer"})
+            self.assertEqual([link.label for link in jobs["Senior Data Scientist"].links], ["LinkedIn"])
+        self.assertNotIn(b"SECRET", db.database_file().read_bytes())
+
+
+class MapTests(Home):
+    def test_names_on_the_map_stay_readable(self):
+        from website import radar
+        now = datetime.now()
+        jobs = [db.Job(id=f"{index:08x}", title="Data Scientist", company=f"Company <b>{index}</b> with a long name", score=84 - index % 34,
+                       posted="", first_seen=now, last_seen=now) for index in range(90)]
+        placed = radar.place(jobs)
+        self.assertEqual(placed, radar.place(jobs))
+        self.assertEqual(sum(bool(label) for *_, label, _ in placed), radar.NAMED)
+        for job, x, y, _, _ in placed:
+            self.assertTrue(0 < x < radar.WIDTH and 0 < y < radar.FLOOR)
+            self.assertAlmostEqual(((x - radar.MIDDLE) ** 2 + (y - radar.FLOOR) ** 2) ** 0.5, radar.radius(job.score), places=3)
+        self.assertEqual(radar.place([]), [])
+        for job in jobs:
+            job.score = 100
+        self.assertTrue(1 <= sum(bool(label) for *_, label, _ in radar.place(jobs)) <= radar.NAMED)
+        self.assertGreater(radar.radius(55), radar.radius(80))

@@ -7,13 +7,13 @@ from urllib.parse import quote_plus
 import streamlit as st
 from sqlalchemy import func, select
 
-from services import db, keys, llm, pay, spam
+from services import db, job_store, keys, llm, pay, spam
 
 STATUS_COLOURS = {db.DRAFT: "orange", db.APPROVED: "blue", db.APPLIED: "green", db.INTERVIEW: "violet",
                   db.OFFER: "green", db.REJECTED: "gray", db.WITHDRAWN: "gray"}
 TASK_NAMES = {"search": "Job search", "source": "Career page check", "prepare": "Prepare application",
               "fill": "Fill in form", "backup": "Backup", "learn": "Study plan",
-              "letter": "Cover letter", "interview": "Interview questions", "mail": "Reply check"}
+              "letter": "Cover letter", "interview": "Interview questions", "rounds": "Interview rounds", "mail": "Reply check"}
 MODES = {
     db.MANUAL: ("Manual apply", "The website prepares everything. You open the job and apply there yourself."),
     db.SEMI: ("Semi apply", "After you approve, the website fills in Lever, Ashby and Greenhouse forms in a window. You "
@@ -22,57 +22,77 @@ MODES = {
                             "number. Everything unclear comes to you."),
 }
 
-# Text and lines are mixed from the current text colour, so they follow the light and dark theme.
+# The colours are the ones in .streamlit/config.toml, plus lavender for a chosen filter and the light panel for what matters most.
 CSS = """<style>
-.block-container{padding-top:3.2rem;max-width:1180px}
-[class*="st-key-card"]{background:[card];border-radius:.9rem;box-shadow:0 1px 2px rgba(10,40,33,.05)}
-[class*="st-key-next"]{background:[next];border:0!important;border-radius:1rem}
-[class*="st-key-next"] h3,[class*="st-key-next"] p{color:#fff!important}
-[class*="st-key-next"] button{background:#fff!important;color:#0c4f48!important;border:0!important;font-weight:650}
-[class*="st-key-next"] button p{color:#0c4f48!important}
-[data-testid="stSidebarNavLink"]{border-radius:.6rem}
-.aa-head h1{font-size:2rem;line-height:1.15;margin:0;padding:0;letter-spacing:-.02em;text-wrap:balance}
-.aa-head p{margin:.4rem 0 0;max-width:68ch;color:color-mix(in srgb,currentColor 72%,transparent)}
-[class*="st-key-next"]{padding:1.3rem 1.5rem!important}[class*="st-key-next"] h3{padding:0 0 .3rem}
-.aa-job{display:flex;gap:1rem;align-items:flex-start}
+.block-container{padding-top:3.2rem;max-width:1120px}
+@media(min-width:641px){.block-container{padding-left:2.6rem;padding-right:2.6rem}}
+[class*="st-key-card"]{background:#321d3f;border:0!important;border-radius:1.6rem;padding:1.25rem 1.4rem!important}
+[class*="st-key-quiet"]{border:1px solid #523a61!important;border-radius:1.6rem;padding:1.1rem 1.4rem!important}
+[class*="st-key-next"]{background:#f7effa;border:0!important;border-radius:1.6rem;padding:1.4rem 1.5rem!important}
+[class*="st-key-next"] h3,[class*="st-key-next"] p{color:#21112b!important}[class*="st-key-next"] h3{padding:0 0 .3rem}
+[class*="st-key-next"] button{background:#21112b!important;border:0!important}[class*="st-key-next"] button p{color:#f7effa!important}
+button[kind^="primary"],button[kind^="primary"] p,[data-testid="stBaseLinkButton-primary"] p{color:#21112b!important}
+button p,[data-testid^="stBaseLinkButton"] p{font-weight:600}
+button[kind="secondary"],[data-testid="stBaseLinkButton-secondary"],button[kind="secondaryFormSubmit"]{background:transparent;border-color:#cdb9d6}
+button:disabled{border-color:#523a61!important}button:disabled p{color:#a993b5!important}
+[data-testid="stMarkdownContainer"] :is(p,li) code{font-size:.9rem;font-family:inherit}
+button[data-variant][data-selected="true"]{background:#c7a9ff!important;border-color:#c7a9ff!important}button[data-variant][data-selected="true"] p{color:#21112b!important}
+button:focus-visible,a:focus-visible{outline:3px solid #c7a9ff!important;outline-offset:2px}
+[data-testid="stSidebar"]{border-right:1px solid #523a61}
+[data-testid="stSidebarNavLink"]{border-radius:99px;padding:.45rem .9rem}
+[data-testid="stSidebarNavLink"] *{color:#f7effa}
+[data-testid="stSidebarNavLink"][aria-current="page"]{background:#ffab91!important}
+[data-testid="stSidebarNavLink"][aria-current="page"] *{color:#21112b!important}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{color:#cdb9d6;font-size:.92rem;opacity:1}
+.aa-head h1{font-size:2.5rem;line-height:1.1;margin:0;padding:0;letter-spacing:-.025em;font-weight:600;text-wrap:balance}
+.aa-head p{margin:.45rem 0 0;max-width:68ch;color:#cdb9d6}
+.aa-job{display:flex;gap:1.1rem;align-items:flex-start}
 .aa-job>div:last-child{min-width:0;flex:1}
-.aa-title{font-weight:680;font-size:1.06rem;line-height:1.3;overflow-wrap:anywhere}
-.aa-soft{color:color-mix(in srgb,currentColor 68%,transparent);font-size:.9rem;overflow-wrap:anywhere}
-.aa-pay{font-size:.92rem;font-weight:620;margin-top:.2rem}.aa-pay.none{font-weight:400;color:color-mix(in srgb,currentColor 62%,transparent)}
-.aa-id{font-family:Consolas,"SF Mono",monospace;font-size:.8rem;padding:.1rem .42rem;border-radius:.35rem;white-space:nowrap;
-background:color-mix(in srgb,currentColor 9%,transparent)}
-.aa-ring{--c:#8a9692;width:3.3rem;height:3.3rem;flex:none;border-radius:50%;display:grid;place-items:center;
-font-weight:750;font-size:.98rem;font-variant-numeric:tabular-nums;
-background:radial-gradient(closest-side,[card] 79%,transparent 81%),conic-gradient(var(--c) calc(var(--v)*1%),
-color-mix(in srgb,currentColor 13%,transparent) 0)}
+.aa-title{font-weight:600;font-size:1.1rem;line-height:1.3;overflow-wrap:anywhere}
+.aa-soft{color:#cdb9d6;font-size:.92rem;overflow-wrap:anywhere}
+.aa-pay{font-size:.95rem;font-weight:600;margin-top:.2rem}.aa-pay.none{font-weight:400;color:#cdb9d6}
+.aa-new{font-size:.875rem;font-weight:600;vertical-align:middle;border-radius:99px;padding:.05rem .55rem;margin-left:.3rem;color:#21112b;background:#c7a9ff}
+.aa-id{white-space:nowrap}
+.aa-score{flex:none;min-width:2.9rem;font-weight:600;font-size:2rem;line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.aa-score.good{color:#ffab91}.aa-score.low{color:#cdb9d6}
+.aa-big{display:flex;justify-content:space-between;align-items:flex-end}
+.aa-big b{font-size:7rem;line-height:.85;font-weight:600;letter-spacing:-.06em;color:#ffab91}
+.aa-big.low b{color:#cdb9d6}.aa-big span{color:#cdb9d6}
+.aa-name{font-size:1.8rem;font-weight:600;line-height:1.15;letter-spacing:-.02em;margin:1rem 0 .3rem;overflow-wrap:anywhere}
+.aa-meter{display:grid;grid-template-columns:5rem 1fr auto;gap:1rem;align-items:center;margin:.9rem 0 .2rem}
+.aa-meter .aa-bar{margin:0}
+.aa-label{color:#cdb9d6;margin:.9rem 0 .1rem}.aa-list{font-weight:600}
 .aa-chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.55rem}
-.aa-chip{font-size:.8rem;padding:.14rem .55rem;border-radius:99px;border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
-.aa-chip.have{background:color-mix(in srgb,#0f9d86 17%,transparent);border-color:transparent}
-.aa-chip.miss{background:color-mix(in srgb,#e08a00 17%,transparent);border-color:transparent}
-.aa-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));border-radius:.9rem;overflow:hidden;
-background:[card];border:1px solid color-mix(in srgb,currentColor 14%,transparent)}
-.aa-flow div{padding:.95rem 1.1rem;border-left:1px solid color-mix(in srgb,currentColor 11%,transparent)}
-.aa-flow div:first-child{border-left:0}
-.aa-flow b{display:block;font-size:1.65rem;line-height:1.1;font-variant-numeric:tabular-nums}
-.aa-flow span{font-size:.86rem;color:color-mix(in srgb,currentColor 70%,transparent)}
-.aa-steps{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin:.2rem 0 .4rem;padding:0!important;list-style:none}
-.aa-steps li{display:flex;gap:.5rem;align-items:center;margin:0;font-size:.93rem;color:color-mix(in srgb,currentColor 62%,transparent)}
-.aa-steps li b{width:1.55rem;height:1.55rem;border-radius:50%;display:grid;place-items:center;font-size:.82rem;
-border:1.5px solid color-mix(in srgb,currentColor 45%,transparent)}
-.aa-steps li.done b{background:#0f8a78;border-color:#0f8a78;color:#fff}
-.aa-steps li.now{color:inherit;font-weight:680}.aa-steps li.now b{border-color:#0f9d86;box-shadow:0 0 0 3px color-mix(in srgb,#0f9d86 25%,transparent)}
-.aa-bar{height:.6rem;border-radius:99px;background:color-mix(in srgb,currentColor 13%,transparent);overflow:hidden;margin:.55rem 0}
-.aa-bar i{display:block;height:100%;border-radius:99px;background:#0f9d86}
-.aa-warn{border-radius:.6rem;padding:.65rem .85rem;margin-top:.6rem;font-size:.92rem;background:color-mix(in srgb,#e08a00 15%,transparent)}
-.aa-warn.scam{background:color-mix(in srgb,#d23c2f 16%,transparent)}.aa-warn ul{margin:.25rem 0 0;padding-left:1.1rem}
-@media(max-width:640px){.block-container{padding-top:3.6rem}.aa-flow{grid-template-columns:repeat(3,1fr)}.aa-head h1{font-size:1.6rem}}
+.aa-chip{font-size:.875rem;padding:.14rem .65rem;border-radius:99px;border:1px solid #6d4b82}
+.aa-chip.have{background:#553768;border-color:#553768}.aa-chip.miss{border-color:#ffab91}
+.aa-flow{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem .6rem;border-radius:1.6rem;background:#321d3f;padding:1.3rem 1.5rem;height:100%}
+.aa-flow b{display:block;font-size:2.1rem;font-weight:600;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.aa-flow span{font-size:.92rem;color:#cdb9d6}
+.aa-steps{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0 .2rem;padding:0!important;list-style:none}
+.aa-steps li{margin:0;padding:.5rem 1.05rem;border-radius:99px;background:#432a53;color:#cdb9d6;font-weight:600;font-size:.95rem}
+.aa-steps li.done{color:#f7effa}.aa-steps li.now{background:#c7a9ff;color:#21112b}
+.aa-bar{height:.75rem;border-radius:99px;background:#523a61;overflow:hidden;margin:.55rem 0}
+.aa-bar i{display:block;height:100%;border-radius:99px;background:#ffab91}
+.aa-parts{display:flex;gap:.35rem;margin:.6rem 0 1.4rem}.aa-parts i{flex:1;height:.5rem;border-radius:99px;background:#523a61}.aa-parts i.on{background:#ffab91}
+.aa-line small{display:block;font-size:1rem;color:#cdb9d6}.aa-line p{margin:.3rem 0 1.5rem;overflow-wrap:anywhere}
+.aa-line .old{font-size:1.2rem;line-height:1.45;color:#cdb9d6}.aa-line .to{color:#ffab91}
+.aa-line .new{font-size:1.75rem;line-height:1.25;font-weight:500;letter-spacing:-.015em}
+.aa-warn{border-radius:1rem;padding:.75rem 1rem;margin-top:.6rem;font-size:.95rem;border:1px solid #ffab91}
+.aa-warn.scam{background:#5a2036}.aa-warn ul{margin:.25rem 0 0;padding-left:1.1rem}
+[class*="st-key-row_"] button{justify-content:flex-start;text-align:left;border-radius:1.2rem;border:0;background:#321d3f;padding:.8rem 1.1rem;min-height:4.6rem}
+[class*="st-key-row_"] button>div,[class*="st-key-row_"] button [data-testid="stMarkdownContainer"]{width:100%;justify-content:flex-start;text-align:left}
+[class*="st-key-row_"] button p{display:block;white-space:normal;font-weight:400;font-size:.95rem;line-height:1.4;padding-left:3.4rem;position:relative;color:#cdb9d6}
+[class*="st-key-row_"] button p strong{font-weight:600;font-size:1rem;color:#f7effa}
+[class*="st-key-row_"] button p em{position:absolute;left:0;top:50%;transform:translateY(-50%);font-style:normal;font-weight:600;font-size:1.75rem;letter-spacing:-.03em;color:#f7effa}
+[class*="st-key-row_"] button:hover{background:#432a53}
+[class*="st-key-row_"] button[kind="primary"]{background:#f7effa!important}[class*="st-key-row_"] button[kind="primary"] :is(p,strong,em){color:#21112b!important}
+@media(max-width:640px){.block-container{padding-top:3.6rem}.aa-head h1{font-size:1.9rem}[class*="st-key-nearest"]{display:none}
+.aa-big b{font-size:4.5rem}.aa-line .new{font-size:1.35rem}[class*="st-key-card"]{padding:1.1rem!important}}
 </style>"""
 
 
 def style():
-    dark = st.context.theme.type == "dark"
-    st.html(CSS.replace("[card]", "#14211e" if dark else "#ffffff")
-            .replace("[next]", "linear-gradient(110deg,#0c4f48,#12695f)" if dark else "linear-gradient(110deg,#0f5c53,#14796d)"))
+    st.html(CSS)
 
 
 def head(title, text=""):
@@ -113,21 +133,46 @@ def plain(text):
 
 # ---------- jobs ----------
 
-def ring(score):
+NEW = ' <span class="aa-new">New</span>'
+
+
+def score_html(score):
     if score is None:
-        return '<div class="aa-ring" style="--v:0" aria-label="Not scored">?</div>'
-    colour = "#0f9d86" if score >= 70 else "#d98200" if score >= 50 else "#8a9692"
-    return f'<div class="aa-ring" style="--v:{int(score)};--c:{colour}" aria-label="{int(score)} percent match">{int(score)}</div>'
+        return '<div class="aa-score low" aria-label="Not scored">?</div>'
+    level = " good" if score >= 65 else " low" if score < 50 else ""
+    return f'<div class="aa-score{level}" aria-label="{int(score)} percent match">{int(score)}</div>'
+
+
+def posted(job):
+    """The age of a post, counted from today and not from the day it was saved."""
+    if not job.posted:
+        return ""
+    days = job_store.age_days(job)
+    return f"Posted {'today' if days == 0 else 'yesterday' if days == 1 else f'{days} days ago'}" if days < 60 else "Posted over two months ago"
 
 
 def job_html(job, extra="", chips=""):
     """A job's score, title, job ID and facts. Everything from outside is escaped."""
-    facts = [job.company, job.location, job.employment_type, f"Posted {job.posted}" if job.posted else ""]
+    facts = [job.company, job.location, job.employment_type, posted(job)]
     stated = pay.show(job)
-    return (f'<div class="aa-job">{ring(job.score)}<div><div class="aa-title">{escape(job.title)}</div>'
+    return (f'<div class="aa-job">{score_html(job.score)}<div><div class="aa-title">{escape(job.title)}{NEW if not job.closed and job_store.is_fresh(job) else ""}</div>'
             f'<div class="aa-soft"><span class="aa-id">{escape(job.code)}</span> '
             f'{escape(" · ".join(fact for fact in facts if fact))}</div>'
             f'<div class="aa-pay{"" if stated else " none"}">{escape(stated or "Pay not disclosed")}</div>{extra}{chips}</div></div>')
+
+
+def big_job_html(job, have=(), missing=()):
+    """One job in large type, for the Jobs page."""
+    known, asked = len(have), len(have) + len(missing)
+    facts = ", ".join(filter(None, [job.company, job.location, job.employment_type]))
+    line = lambda name, skills: f'<div class="aa-label">{name}</div><div class="aa-list">{escape(", ".join(skills))}</div>' if skills else ""
+    score = "?" if job.score is None else int(job.score)
+    return (f'<div class="aa-big{"" if (job.score or 0) >= 50 else " low"}"><b aria-label="{score} percent match">{score}</b><span>{escape(job.code)}</span></div>'
+            f'<div class="aa-name">{escape(job.title)}{NEW if not job.closed and job_store.is_fresh(job) else ""}</div>'
+            f'<div>{escape(facts)}. {escape(pay.show(job) or "Pay not disclosed")}.</div><div class="aa-soft">{escape(posted(job))}</div>'
+            + (f'<div class="aa-meter"><span>Skills</span><div class="aa-bar"><i style="width:{round(100 * known / asked)}%"></i></div>'
+               f'<span>{known} of {asked}</span></div>' if asked else "")
+            + line("In your resume", have) + line("Worth learning", missing) + spam_html(job))
 
 
 def chips(have=(), missing=()):
@@ -155,9 +200,22 @@ def spam_html(job):
 
 def steps(names, now):
     """A row of numbered steps. now counts from 0."""
-    rows = "".join(f'<li class="{"done" if i < now else "now" if i == now else ""}"><b>{"✓" if i < now else i + 1}</b>'
+    rows = "".join(f'<li class="{"done" if i < now else "now" if i == now else ""}">{"✓" if i < now else f"{i + 1}."} '
                    f"{escape(name)}</li>" for i, name in enumerate(names))
     st.html(f'<ol class="aa-steps">{rows}</ol>')
+
+
+def line_html(changes, at):
+    """One changed resume line in large type, with the progress through all of them."""
+    parts = "".join(f'<i class="{"on" if index <= at else ""}"></i>' for index in range(len(changes)))
+    if at >= len(changes):
+        return (f'<div class="aa-title">You have read all {len(changes)} changed lines</div><div class="aa-parts">{parts}</div>'
+                '<div class="aa-soft">Next, check the answers. Then approve at the end of this page. Nothing has been sent.</div>')
+    change = changes[at][1]
+    return (f'<div class="aa-title">Changed line {at + 1} of {len(changes)}: {escape(change["section"].capitalize())}</div>'
+            f'<div class="aa-parts" role="img" aria-label="Line {at + 1} of {len(changes)}">{parts}</div>'
+            f'<div class="aa-line"><small>Your original</small><p class="old">{escape(change["before"])}</p>'
+            f'<small class="to">New wording</small><p class="new">{escape(change["after"])}</p></div>')
 
 
 def flow(rows):
@@ -189,7 +247,7 @@ def active_tasks():
 def task_title(task):
     name = TASK_NAMES.get(task.kind, task.kind)
     with db.session() as s:
-        if task.kind in ("prepare", "interview"):
+        if task.kind in ("prepare", "interview", "rounds"):
             job = s.get(db.Job, task.payload.get("job_id"))
         else:
             application = s.get(db.Application, task.payload.get("application_id")) if task.kind in ("fill", "letter") else None

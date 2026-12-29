@@ -34,9 +34,9 @@ def search_jobs(query, location=LOCATION):
     return data.get("jobs_results") or []
 
 
-def web_search(query, location=LOCATION):
-    """Return ordinary Google results from the last week. This also uses one search."""
-    data = _get(URL, {"engine": "google", "q": query, "hl": "en", "num": 20, "tbs": "qdr:w", **country(location)})
+def web_search(query, location=LOCATION, recent=True):
+    """Return ordinary Google results, from the last week unless recent is False. This also uses one search."""
+    data = _get(URL, {"engine": "google", "q": query, "hl": "en", "num": 20, **({"tbs": "qdr:w"} if recent else {}), **country(location)})
     return data.get("organic_results") or []
 
 

@@ -1,10 +1,10 @@
 import streamlit as st
 from sqlalchemy import select
 
-from services import db, interview, learning
+from services import db, interview, learning, rounds
 from website import common
 
-common.head("Interview", "Likely questions for each job, with examples from your own resume. Write your answers here and practise them aloud.")
+common.head("Interview", "Likely rounds and questions for each job, with examples from your own resume. Practise your answers aloud.")
 common.show_live_tasks()
 
 with db.session() as s:
@@ -34,14 +34,55 @@ def make(label, kind="primary"):
         st.rerun()
 
 
+def show_rounds():
+    """What pages say about this company, kept apart from what is usual for the role."""
+    st.subheader("The rounds")
+    found, guide = rounds.reported(job), rounds.typical(job)
+    looking = any(task.kind == "rounds" and task.payload.get("job_id") == picked for task in common.active_tasks())
+    with st.container(border=True, key="card_reported"):
+        st.markdown(f"**Reported for {common.plain(job.company)}**")
+        if found and found.pages:
+            named = ", ".join(f"{label} ({count})" for label, count in rounds.mentions(found.pages))
+            counts = sorted({page["count"] for page in found.pages if page["count"]})
+            if named:
+                st.markdown(f"Rounds named, with the number of pages: {named}")
+            if counts:
+                st.markdown(f"Number of rounds they mention: {', '.join(map(str, counts))}")
+            for page in found.pages:
+                st.markdown(f"[{common.plain(page['title'])}]({page['url'].replace(')', '%29').replace(' ', '%20')})  \n"
+                            f"{common.plain(page['site'])}, {common.plain(page['date']) or 'date not shown'}")
+                st.caption(common.plain(page["text"]))
+            st.caption(f"From Google results on {found.at:%d %b %Y}. They may be about another role, city or year. Open a link to read more.")
+        elif found:
+            st.write(f"Nothing about interviews at this company was found on {found.at:%d %b %Y}. Use the typical rounds below, and ask the recruiter.")
+        elif rounds.can_look_up(job):
+            st.write("Not looked up yet.")
+        else:
+            st.write("This cannot be looked up, because the post hides the company's name or there is no SerpApi key in Settings.")
+        with st.container(horizontal=True):
+            if rounds.can_look_up(job) and st.button("Looking" if looking else "Look again" if found else "Look it up", disabled=looking,
+                                                    help="Uses one of your monthly searches."):
+                db.add_task("rounds", job_id=picked, asked=True)
+                st.rerun()
+            st.link_button("Search on Google yourself ↗", rounds.google_link(job))
+    with st.expander(f"Typical rounds for {guide['name']}", expanded=not (found and found.pages), icon=":material/format_list_numbered:"):
+        for number, item in enumerate(guide["rounds"], 1):
+            time = f" ({item['time']})" if item["time"] else ""
+            st.markdown(f"**{number}. {item['name']}**{time}  \n{item['asks']}  \nPrepare: {item['prepare']}")
+        st.caption(f"{guide['extra']} This is usual for the role, not known for this company. Source: [{guide['source']}]({guide['url']})"
+                   + (f", {guide['date']}." if guide["date"] else "."))
+
+
+show_rounds()
 if prep is None:
     with st.container(border=True, key="card_start"):
         st.markdown(f"**No questions yet for {common.plain(job.title)}**")
-        st.write("The interview coach reads the job and your resume, and writes likely questions. It starts by itself when you move "
-                 "an application to Interview.")
+        st.write("The interview coach reads the job and your resume, and writes likely questions. It starts by itself when an "
+                 "application moves to Applied or Interview.")
         make("Prepare questions")
     st.stop()
 
+st.subheader("The questions")
 done = sum(bool(prep.notes.get(item["question"])) for item in prep.questions)
 st.markdown(f"**{done} of {len(prep.questions)}** answers written")
 common.bar(done, len(prep.questions))

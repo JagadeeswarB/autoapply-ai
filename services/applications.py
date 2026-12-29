@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from services import db, designs, paths, questions
+from services import db, designs, keys, paths, questions
 
 SEEN = "Noticed by itself: "  # how the proof of a status starts when the website moved it
 PRESSED = "The website pressed Submit"
@@ -323,7 +323,10 @@ def set_status(application_id, status, proof="", elsewhere=False, applied_on=Non
             application.proof = proof
         _event(application, f"Status: {status}" + (" (applied outside this website)" if elsewhere else ""))
         job_id, prepared = application.job_id, s.get(db.InterviewPrep, application.job_id)
-    if status == db.INTERVIEW and not prepared and db.get_setting("ai_provider"):
+        readable = len(application.job.description) >= 200
+    if status == db.APPLIED and db.get_setting("auto_rounds") and keys.get(keys.SERPAPI):
+        db.add_task("rounds", job_id=job_id)
+    if status in (db.APPLIED, db.INTERVIEW) and readable and not prepared and db.get_setting("ai_provider"):
         db.add_task("interview", job_id=job_id)
 
 

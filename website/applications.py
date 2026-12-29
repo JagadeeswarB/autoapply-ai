@@ -4,7 +4,7 @@ import streamlit as st
 from sqlalchemy import select
 
 from agents import tailor
-from services import applications, autopilot, boards_rules, db, designs, learning, paths, profile
+from services import applications, autopilot, boards_rules, db, designs, learning, outreach, paths, profile
 from website import common
 
 common.head("Applications", "Review the resume made for each job, check the answers, approve, and apply.")
@@ -92,7 +92,20 @@ if application.status == db.APPLIED and application.proof.startswith(application
         if st.button("That is wrong, it was not sent"):
             attempt(lambda: applications.set_status(picked, db.DRAFT), "Moved back to review")
 
-review, design_tab, letter_tab, answers_tab, job_tab, history = st.tabs(["Resume", "Design", "Cover letter", "Answers", "Job", "History"])
+if application.status == db.APPLIED:
+    with st.container(border=True, key="card_after"):
+        st.markdown("**While you wait**")
+        st.caption("Ask someone there for a referral, and get ready for the first call. The Messages tab has the text.")
+        with st.container(horizontal=True):
+            if st.button("See the likely interview rounds", type="primary"):
+                st.session_state["interview_job"] = job.id
+                st.switch_page("interview_page.py")
+            if job.closed is False and application.follow_up_on:
+                st.caption(f"Follow up on {application.follow_up_on:%d %b}")
+
+NAMES = ["Resume", "Design", "Cover letter", "Answers", "Messages", "Job", "History"]
+first_tab = "Messages" if st.session_state.get("message_first") == picked else "Resume"
+review, design_tab, letter_tab, answers_tab, message_tab, job_tab, history = st.tabs(NAMES, default=first_tab)
 
 with review:
     if not resume:
@@ -112,19 +125,31 @@ with review:
         accepted = [(index, item) for index, item in enumerate(report.get("changes", [])) if item["accepted"]]
         refused = [item for item in report.get("changes", []) if not item["accepted"]]
         st.markdown(f"#### Changes to read ({len(accepted)})")
-        for index, change in accepted:
-            with st.container(border=True, key=f"card_change{index}"):
-                st.caption(change["section"].capitalize())
-                before, after = st.columns(2)
-                before.caption("Your original")
-                before.text(change["before"])
-                after.caption("New wording")
-                after.text(change["after"])
-                if not sent and not report.get("uploaded") and st.button("Use my original line", key=f"restore{index}"):
-                    def restore(index=index):
-                        name, new_report = tailor.restore_line(resume.file, report, index)
-                        applications.use_resume(picked, name, new_report, "line restored")
-                    attempt(restore, "Your original line is back")
+        at = min(st.session_state.get(f"line{picked}", 0), len(accepted))
+
+        def go(to):
+            st.session_state[f"line{picked}"] = to
+
+        if accepted:
+            with st.container(border=True, key="card_change"):
+                st.html(common.line_html(accepted, at))
+                with st.container(horizontal=True):
+                    if at < len(accepted):
+                        index = accepted[at][0]
+                        st.button("Keep new wording", type="primary", key=f"keep{index}", on_click=go, args=(at + 1,))
+                        if not sent and not report.get("uploaded") and st.button("Use my original line", key=f"restore{index}"):
+                            def restore():
+                                name, new_report = tailor.restore_line(resume.file, report, index)
+                                applications.use_resume(picked, name, new_report, "line restored")
+                            attempt(restore, "Your original line is back")
+                    if at:
+                        st.button("Back" if at < len(accepted) else "Read them again", key="line_back", type="tertiary",
+                                  on_click=go, args=(at - 1 if at < len(accepted) else 0,))
+            with st.expander("See all changed lines together"):
+                for _, change in accepted:
+                    st.caption(change["section"].capitalize())
+                    st.text("Yours: " + change["before"])
+                    st.text("New:   " + change["after"])
         if refused:
             with st.expander(f"Kept as you wrote them ({len(refused)})"):
                 for change in refused:
@@ -225,6 +250,18 @@ with answers_tab:
                     values.append(st.text_input(label, item["answer"], key=key, disabled=sent))
             if st.form_submit_button("Save answers", disabled=sent):
                 attempt(lambda: applications.save_answers(picked, values), "Answers saved")
+
+with message_tab:
+    st.caption("Drafts from your Profile and one line of your resume. Fill in the [blanks], read it, and send it yourself. The website sends nothing.")
+    kinds = list(outreach.KINDS)
+    kind = st.selectbox("Message", kinds, kinds.index(outreach.best_kind(application)), format_func=outreach.KINDS.get, key=f"kind{picked}")
+    st.caption(outreach.WHEN[kind])
+    st.code(outreach.write(kind, application), language=None, wrap_lines=True)
+    with st.container(horizontal=True):
+        if kind in ("referral", "recruiter"):
+            st.link_button("Find people on LinkedIn ↗", outreach.people_link(job), help="Opens LinkedIn's own search. You choose whom to write to.")
+        if st.button("I sent it"):
+            attempt(lambda: outreach.mark_sent(picked, kind), "Noted in the history")
 
 with job_tab:
     common.pay_details(job, all_jobs)

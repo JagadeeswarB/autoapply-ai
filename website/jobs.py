@@ -6,9 +6,10 @@ from services import applications, db, job_store, learning, llm, paths, pay, pro
 from services.matching import skills_in
 from website import common
 
-PAGE_SIZE = 12
+PAGE_SIZE = 8
 
-common.head("Jobs", "Every job has its own ID, such as AA-0012. Its resume, answers and progress are all kept under that ID.")
+arrived = st.session_state.pop("job_from_home", None)  # the job opened on Home
+common.head("Jobs", "Choose a job on the list to see how it fits you.")
 common.show_live_tasks()
 
 with st.expander("Add a job you found", icon=":material/add_link:"):
@@ -56,7 +57,7 @@ with db.session() as s:
 first, second, third = st.columns([3, 2, 2])
 words = first.text_input("Search", placeholder="Job ID, title, company or skill").lower().split()
 site = second.selectbox("Site", ["All sites"] + sorted({link.label for job in jobs for link in job.links}))
-order = third.selectbox("Sort by", ["Best match", "Newest", "Highest pay"])
+order = third.selectbox("Sort by", ["Strong and new", "Best match", "Newest", "Highest pay"])
 views = ["Open", "Saved", "Suspicious", "Hidden", "Closed"]
 view = st.segmented_control("Show", views, default=st.session_state.pop("jobs_view", "Open"), required=True)
 pay_only = st.toggle("Only jobs that state their pay")
@@ -86,11 +87,11 @@ def yearly_rupees(job):
 
 shown = [job for job in jobs if wanted(job)]
 # Likely scams go last, however well they match.
-ORDERS = {"Best match": lambda job: (job.score or 0, job.first_seen), "Newest": lambda job: (job.first_seen, job.score or 0),
+ORDERS = {"Strong and new": job_store.rank, "Best match": lambda job: (job.score or 0, job.first_seen), "Newest": lambda job: (job.first_seen, job.score or 0),
           "Highest pay": lambda job: (yearly_rupees(job), job.score or 0)}
 shown.sort(key=lambda job: (job.suspicious != "scam", *ORDERS[order](job)), reverse=True)
 queued = {task.payload.get("job_id") for task in common.active_tasks() if task.kind == "prepare"}
-st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}. Green skills are in your resume. Orange ones are worth learning. "
+st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}. "
            f"{sum(bool(pay.show(job)) for job in shown)} of them state their pay.")
 if not shown:
     st.info("No jobs here. Change the filters, or add a job above.")
@@ -102,63 +103,89 @@ def change(job_id, **values):
             setattr(s.get(db.Job, job_id), name, value)
 
 
-resume = profile.resume_text()
-pages = max(1, -(-len(shown) // PAGE_SIZE))
-number = min(st.session_state.get("jobs_page", 1), pages)
-for job in shown[(number - 1) * PAGE_SIZE:number * PAGE_SIZE]:
-    with st.container(border=True, key=f"card_{job.id}"):
-        missing = learning.missing_for(job)
-        have = [skill for skill in skills_in(job.description) if skill not in missing] if resume else []
-        st.html(common.job_html(job, common.spam_html(job), common.chips(have[:7], missing[:5])))
-        short = len(job.description) < 200
-        with st.container(horizontal=True, vertical_alignment="center"):
-            if job.id in application_ids:
-                if st.button("Open application", key=f"open{job.id}", type="primary"):
-                    common.open_application(application_ids[job.id])
-            elif job.id in queued:
-                st.button("Being prepared", key=f"busy{job.id}", disabled=True)
-            else:
-                if st.button("Prepare application", key=f"prepare{job.id}", type="primary",
-                             disabled=short or not paths.get_master_file() or job.suspicious == "scam",
-                             help="Tailors your resume to this job and drafts the answers. Takes a few minutes. "
-                                  "Nothing is sent."):
-                    db.add_task("prepare", job_id=job.id)
-                    common.flash(f"{job.code} is on the list")
-                    st.rerun()
-            for link in job.links[:3]:
-                st.link_button(f"{link.label} ↗", link.url)
-            with st.popover("More"):
-                if job.suspicious and st.button("I checked it, this post is fine", key=f"clear{job.id}"):
-                    change(job.id, spam_cleared=True)
-                    st.rerun()
-                if job.id not in application_ids and st.button("I already applied", key=f"applied{job.id}"):
-                    applications.track_outside(job.id)
-                    common.flash("Added to the Tracker as applied")
-                    st.rerun()
-                if job.state != "saved" and st.button("Save for later", key=f"save{job.id}"):
-                    change(job.id, state="saved")
-                    st.rerun()
-                if job.state != "new" and st.button("Unhide" if job.state == "hidden" else "Unsave", key=f"new{job.id}"):
-                    change(job.id, state="new")
-                    st.rerun()
-                if job.state != "hidden" and st.button("Hide", key=f"hide{job.id}"):
-                    change(job.id, state="hidden")
-                    st.rerun()
-        if short:
-            with st.expander("Add the full description to prepare this job", icon=":material/content_paste:"):
-                st.caption("This site shows only a summary here. Open the job, copy its description, and paste it below.")
-                with st.form(f"text{job.id}", border=False):
-                    text = st.text_area("Job description", height=140)
-                    if st.form_submit_button("Save description"):
-                        try:
-                            job_store.add_description(job.id, text)
-                            common.flash("Description added, and the job was scored again")
-                            st.rerun()
-                        except ValueError as error:
-                            st.error(str(error))
-        with st.expander("Pay, score and description"):
-            common.pay_details(job, jobs)
-            st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
-            st.text(job.description or "No description was given.")
-if pages > 1:
-    st.number_input(f"Page (1 to {pages})", 1, pages, number, key="jobs_page")
+def open_details(job):
+    """The chosen job, with everything that can be done with it."""
+    missing = learning.missing_for(job)
+    have = [skill for skill in skills_in(job.description) if skill not in missing] if profile.resume_text() else []
+    st.html(common.big_job_html(job, have, missing))
+    short = len(job.description) < 200
+    with st.container(horizontal=True, vertical_alignment="center"):
+        if job.id in application_ids:
+            if st.button("Open application", key=f"open{job.id}", type="primary"):
+                common.open_application(application_ids[job.id])
+        elif job.id in queued:
+            st.button("Being prepared", key=f"busy{job.id}", disabled=True)
+        elif st.button("Prepare application", key=f"prepare{job.id}", type="primary",
+                       disabled=short or not paths.get_master_file() or job.suspicious == "scam",
+                       help="Tailors your resume to this job and drafts the answers. Takes a few minutes. Nothing is sent."):
+            db.add_task("prepare", job_id=job.id)
+            common.flash(f"{job.code} is on the list")
+            st.rerun()
+        for link in job.links[:3]:
+            st.link_button(f"{link.label} ↗", link.url)
+        with st.popover("More"):
+            if job.suspicious and st.button("I checked it, this post is fine", key=f"clear{job.id}"):
+                change(job.id, spam_cleared=True)
+                st.rerun()
+            if job.id not in application_ids and st.button("I already applied", key=f"applied{job.id}"):
+                applications.track_outside(job.id)
+                common.flash("Added to the Tracker as applied")
+                st.rerun()
+            if job.state != "saved" and st.button("Save for later", key=f"save{job.id}"):
+                change(job.id, state="saved")
+                st.rerun()
+            if job.state != "new" and st.button("Unhide" if job.state == "hidden" else "Unsave", key=f"new{job.id}"):
+                change(job.id, state="new")
+                st.rerun()
+            if job.state != "hidden" and st.button("Hide", key=f"hide{job.id}"):
+                change(job.id, state="hidden")
+                st.rerun()
+    if short:
+        with st.expander("Add the full description to prepare this job", icon=":material/content_paste:"):
+            st.caption("This site shows only a summary here. Open the job, copy its description, and paste it below.")
+            with st.form(f"text{job.id}", border=False):
+                text = st.text_area("Job description", height=140)
+                if st.form_submit_button("Save description"):
+                    try:
+                        job_store.add_description(job.id, text)
+                        common.flash("Description added, and the job was scored again")
+                        st.rerun()
+                    except ValueError as error:
+                        st.error(str(error))
+    with st.expander("Pay, score and description"):
+        common.pay_details(job, jobs)
+        st.caption("  \n".join("• " + common.plain(reason) for reason in job.score_reasons))
+        st.text(job.description or "No description was given.")
+
+
+if shown:
+    order_of = {job.id: index for index, job in enumerate(shown)}
+    pages = -(-len(shown) // PAGE_SIZE)
+    if arrived in order_of:  # opened from Home, so turn to the page that has this job
+        st.session_state["job_id"], st.session_state["jobs_page"] = arrived, order_of[arrived] // PAGE_SIZE + 1
+        st.session_state["job_tapped"] = True
+    number = min(st.session_state.get("jobs_page", 1), pages)
+    if st.session_state.get("job_id") not in order_of:
+        st.session_state["job_id"] = shown[(number - 1) * PAGE_SIZE].id
+    chosen = shown[order_of[st.session_state["job_id"]]]
+
+    def choose(job_id):
+        st.session_state.update(job_id=job_id, job_tapped=True)
+
+    rows, details = st.columns([5, 7], gap="medium")
+    with rows:
+        for job in shown[(number - 1) * PAGE_SIZE:number * PAGE_SIZE]:
+            place = ", ".join(filter(None, [job.company, job.location.split(",")[0]]))
+            marks = [text for text, true in (("new", not job.closed and job_store.is_fresh(job)), ("check this post", job.suspicious),
+                                             ("prepared", job.id in application_ids)) if true]
+            st.button(f"*{'?' if job.score is None else job.score}* **{common.plain(job.title)}**  \n{common.plain(place)}"
+                      + (f" ({', '.join(marks)})" if marks else ""), key=f"row_{job.id}", width="stretch",
+                      type="primary" if job.id == chosen.id else "secondary", on_click=choose, args=(job.id,))
+        if pages > 1:
+            st.number_input(f"Page (1 to {pages})", 1, pages, number, key="jobs_page")
+    with details, st.container(border=True, key="card_details"):
+        open_details(chosen)
+    if st.session_state.pop("job_tapped", False):
+        # On a phone the details are below the list, so go there after a tap.
+        st.html(f"<script>/* {chosen.id} */if(innerWidth<=640)document.querySelector('.st-key-card_details')?.scrollIntoView()</script>",
+                unsafe_allow_javascript=True)

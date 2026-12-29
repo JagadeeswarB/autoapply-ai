@@ -4,6 +4,7 @@ address = "127.0.0.1"
 headless = true
 maxUploadSize = 10
 fileWatcherType = "none"
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false
@@ -12,34 +13,35 @@ gatherUsageStats = false
 toolbarMode = "minimal"
 showErrorDetails = "none"
 
+# One dark look, "Night radar". The font is Instrument Sans, kept in website/static under the SIL Open Font License.
 [theme]
-baseRadius = "0.7rem"
-headingFontWeights = [750, 700, 650, 600, 600, 600]
+base = "dark"
+primaryColor = "#ffab91"
+backgroundColor = "#21112b"
+secondaryBackgroundColor = "#432a53"
+codeTextColor = "#c7a9ff"
+codeBackgroundColor = "#2a1836"
+textColor = "#f7effa"
+borderColor = "#523a61"
+linkColor = "#ffab91"
+font = "'Instrument Sans', 'Segoe UI', sans-serif"
+baseRadius = "1rem"
+buttonRadius = "full"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
 
-[theme.light]
-primaryColor = "#0f766e"
-backgroundColor = "#f4f7f6"
-secondaryBackgroundColor = "#e6eeeb"
-textColor = "#12251f"
-borderColor = "#d2deda"
+[theme.sidebar]
+backgroundColor = "#21112b"
+secondaryBackgroundColor = "#321d3f"
+borderColor = "#523a61"
 
-[theme.light.sidebar]
-backgroundColor = "#0f2b26"
-secondaryBackgroundColor = "#1c433b"
-textColor = "#e4f0ec"
-borderColor = "#1c433b"
-primaryColor = "#5fd0bd"
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/instrument-sans.woff2"
+weight = "400 700"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
 
-[theme.dark]
-primaryColor = "#2fa796"
-backgroundColor = "#0d1614"
-secondaryBackgroundColor = "#1a2925"
-textColor = "#e6efec"
-borderColor = "#2a3c37"
-
-[theme.dark.sidebar]
-backgroundColor = "#091110"
-secondaryBackgroundColor = "#16302a"
-textColor = "#dbe9e5"
-borderColor = "#1c2f2a"
-primaryColor = "#5fd0bd"
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/instrument-sans-ext.woff2"
+weight = "400 700"
+unicodeRange = "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"

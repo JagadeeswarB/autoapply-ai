@@ -10,10 +10,10 @@ The first time, five short steps ask for your AI model, resume, details, the job
 
 1. At 07:00 the website looks for new jobs. If the computer was off, it does this at the next start.
 2. It gives each job an ID, checks it for spam, scores it, and prepares the best ones up to your daily number. The number is 3 until you change it.
-3. **Home** shows the most useful next step.
-4. In **Applications**, read each changed resume line and the cover letter. Put back your own wording with one press. Fill in blank answers. Choose the Word file or a PDF in **Design**.
+3. **Home** shows a map of your open jobs. The nearer a dot is to you, the better the job fits your resume. Press a named job to open it. Below the map is the most useful next step.
+4. In **Applications**, read the changed resume lines one at a time, and the cover letter. Put back your own wording with one press. Fill in blank answers. Choose the Word file or a PDF in **Design**.
 5. Approve and apply. An approval covers that exact resume, design, letter and answers, so any edit cancels it.
-6. The **Tracker** finds any application by its job ID and reminds you to follow up after 7 days.
+6. The **Tracker** finds any application by its job ID and reminds you to follow up after 7 days. The message is ready under **Messages** on the application.
 
 ## Choose how to apply
 
@@ -55,9 +55,27 @@ It can also save the job you are reading, so you don't need to paste it. If a fo
 
 **Replies** reads your inbox every three hours once you connect it. It shows emails from companies you applied to, with a guess such as Interview or Rejected. Press the button to move the application, or keep its status. It can miss an email that does not name the company, and its guess can be wrong.
 
+It also adds suitable jobs from the job-alert emails that LinkedIn, Naukri, Indeed, Foundit and Glassdoor send you. Turn on alerts on those sites first. The links in the emails are never opened. An alert has no full description, so paste that on the job before you prepare it. You can turn this off in Settings.
+
 ## Prepare for an interview
 
-When you move an application to Interview, **Interview** gets likely questions, short advice and a matching line of your resume. Write your own short answers and practise them. The questions are guesses by the AI model.
+When an application moves to Applied, **Interview** shows the likely rounds in two separate parts:
+
+- **Reported for this company** lists pages found with one Google search, each with its site, link and date. The rounds named there are counted by fixed rules. They may be about another role, city or year, so open the links. If nothing is found, it says so. The website does not open the pages itself, because sites such as Glassdoor and AmbitionBox restrict automated reading.
+- **Typical rounds** come from a published guide for that kind of role. They are not about the company.
+
+The search is done once for each company, and only if the month still has searches to spare after finding jobs. You can also press **Look it up** yourself.
+
+The page also gets likely questions, short advice and a matching line of your resume. Write your own short answers and practise them. The questions are guesses by the AI model.
+
+## Get hired faster
+
+This page brings four things together:
+
+- **Do these first:** follow-ups that are due, applications without a referral request, and strong matches posted in the last 3 days.
+- **Messages:** a referral request, a note to the recruiter, a follow-up, a question about the rounds, and a thank-you. They use your Profile and one line of your resume. You fill in the [blanks] and send them yourself. Press **I sent it** to keep a record.
+- **What gets you interviews:** compares job sites, roles and match scores, once 10 applications have an answer or are 14 days old.
+- **Your LinkedIn profile:** a headline and About text from your resume. Copy them into LinkedIn yourself.
 
 ## Ask the Adviser
 
@@ -104,5 +122,6 @@ Never use router port forwarding or Tailscale Funnel. Both would put your resume
 
 - Read every changed line. The fact check catches most added claims, but not every small change in meaning.
 - A match score comes from fixed rules. It does not predict an interview.
+- No study was found that shows applying early raises your chances. New posts come first because a post can close.
 - The website stops searching at 200 SerpApi searches a month. You can change that in Settings.
 - Backups are saved each day in a folder named `AutoApply_backups`, next to the website's folder, and kept for 14 days.

@@ -1,0 +1,38 @@
+{
+ "data": {
+  "name": "data science and machine learning roles",
+  "source": "Yale School of the Environment Career Development, Data Science Interview Prep (2025 Guide)",
+  "url": "https://careers.environment.yale.edu/blog/2025/04/28/data-science-interviews-2025-guide/",
+  "date": "April 2025",
+  "rounds": [
+   {"name": "Recruiter or HR call", "time": "about 30 minutes", "asks": "Your background, notice period and expected salary, and whether the job fits.", "prepare": "Decide your salary range and notice period before the call. Ask which rounds follow and how long they take."},
+   {"name": "Technical screen", "time": "30 to 60 minutes", "asks": "Short questions on SQL, Python, basic statistics and machine learning.", "prepare": "Practise small SQL and Python tasks against a clock, and explain each step aloud."},
+   {"name": "SQL or machine learning coding", "time": "about 60 minutes each", "asks": "Joins, grouping and window functions, or building and checking a small model.", "prepare": "Go from clean data to a model to its evaluation, with the library you know best."},
+   {"name": "Machine learning concepts and your projects", "time": "about 60 minutes", "asks": "How common models work, their trade-offs, and choices in your own projects.", "prepare": "For two of your projects, be ready to explain the data, the choice of model, the result and what you would change."},
+   {"name": "Case study or experiment design", "time": "45 to 60 minutes", "asks": "How you would measure success, or design an A/B test. More common for analytics roles.", "prepare": "Practise in a fixed order: clarify the problem, choose a measure, state a hypothesis, then test it."},
+   {"name": "Behavioural or manager round", "time": "30 to 60 minutes", "asks": "Teamwork, difficult situations, and how you explain technical work.", "prepare": "Prepare three true stories: the situation, your task, what you did and the result."}],
+  "extra": "Some smaller companies also give a take-home task of 2 to 5 hours."
+ },
+ "software": {
+  "name": "software roles",
+  "source": "Tech Interview Handbook, Software engineering interview guide",
+  "url": "https://www.techinterviewhandbook.org/software-engineering-interview-guide/",
+  "date": "",
+  "rounds": [
+   {"name": "Phone or online screen", "time": "", "asks": "Coding questions, live or as an online test.", "prepare": "Ask about the format, the length and the allowed languages. Practise in one language you know well."},
+   {"name": "Coding rounds", "time": "", "asks": "Problems on data structures and algorithms.", "prepare": "Say your plan before you type, then test your code with small examples."},
+   {"name": "System design", "time": "", "asks": "How you would build a larger system. Mostly for people with some years of experience.", "prepare": "Practise stating the needs first, then the parts, then the limits."},
+   {"name": "Behavioural round", "time": "", "asks": "Teamwork and your past work.", "prepare": "Prepare three true stories: the situation, your task, what you did and the result."}],
+  "extra": "The last rounds are often held on one day and take a few hours."
+ },
+ "other": {
+  "name": "most roles",
+  "source": "National Careers Service (UK), Interview tips",
+  "url": "https://nationalcareers.service.gov.uk/careers-advice/interview-advice",
+  "date": "",
+  "rounds": [
+   {"name": "First call or video interview", "time": "", "asks": "Your background and why you want the job.", "prepare": "Read your resume again and note what they may ask about each part."},
+   {"name": "Main interview", "time": "", "asks": "Examples from your past work that show the skills in the job post.", "prepare": "Prepare true examples: the situation, your task, what you did and the result."}],
+  "extra": "Some employers also ask for a presentation or hold an assessment day."
+ }
+}

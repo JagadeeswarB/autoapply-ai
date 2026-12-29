@@ -57,6 +57,10 @@ with st.form("settings"):
     follow = st.number_input("Days until a follow-up reminder", 1, 60, db.get_setting("follow_up_days"))
     track = st.toggle("Mark an application as applied when the site or an email confirms it", db.get_setting("auto_track"),
                       help="You can undo it on the application's page. When it is not sure, it asks you.")
+    look = st.toggle("Look up a company's interview rounds after I apply", db.get_setting("auto_rounds"),
+                     help="Uses one Google search for each company, and only searches that finding jobs does not need this month.")
+    alerts = st.toggle("Add jobs from job-alert emails in my connected mailbox", db.get_setting("mail_alerts"),
+                       help="Reads alerts from LinkedIn, Naukri, Indeed, Foundit and Glassdoor. Their links are not opened.")
     names = ["", *designs.DESIGNS]
     design = st.selectbox("Send new resumes as", names, names.index(db.get_setting("resume_design")),
                           format_func=lambda item: designs.DESIGNS.get(item, "Word file, in your own design"),
@@ -74,7 +78,7 @@ with st.form("settings"):
             st.error("The private address must start with https:// and end with .ts.net.")
         else:
             for key, value in (("search_time", search_time.strftime("%H:%M")), ("search_queries", titles),
-                               ("search_location", location.strip()), ("auto_track", track), ("monthly_search_limit", int(monthly)),
+                               ("search_location", location.strip()), ("auto_track", track), ("auto_rounds", look), ("mail_alerts", alerts), ("monthly_search_limit", int(monthly)),
                                ("auto_prepare_min_score", int(least)),
                                ("daily_application_limit", int(daily)), ("follow_up_days", int(follow)),
                                ("resume_design", design),

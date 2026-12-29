@@ -14,7 +14,7 @@ from email.utils import parseaddr, parsedate_to_datetime
 from sqlalchemy import select
 
 from agents.boards import plain_text
-from services import applications, db, keys
+from services import alerts, applications, db, keys
 
 SERVERS = {"gmail.com": "imap.gmail.com", "googlemail.com": "imap.gmail.com", "yahoo.com": "imap.mail.yahoo.com",
            "yahoo.in": "imap.mail.yahoo.com", "yahoo.co.in": "imap.mail.yahoo.com", "icloud.com": "imap.mail.me.com",
@@ -43,7 +43,6 @@ RECEIVED = re.compile(r"(thank(s| you) for (your )?(applying|application|interes
 ABOUT_WORK = re.compile(r"\b(appl(y|ied|ying|ication)|interview|candida\w+|position|role|recruit\w*|hiring|assessment|offer|job)\b", re.I)
 # "If your profile fits, we will schedule an interview" is not an invitation.
 CONDITIONAL = re.compile(r"\b(if|should (you|your|we)|may|might|in case|once we)\b", re.I)
-ENDINGS = {"inc", "ltd", "limited", "llc", "llp", "pvt", "private", "corp", "corporation", "gmbh", "plc", "co", "company", "india"}
 
 
 class MailProblem(RuntimeError):
@@ -147,16 +146,9 @@ def sort_email(subject, body):
     return "other"
 
 
-def _company_words(company):
-    words = [word for word in db.normalise(company).split()]
-    while len(words) > 1 and words[-1] in ENDINGS:
-        words.pop()
-    return " ".join(words)
-
-
 def _names(company, name, address, subject):
     """Whether an email's sender or subject names the company."""
-    words = _company_words(company)
+    words = db.company_words(company)
     if len(words) < 2:
         return False
     domain = address.rpartition("@")[2].lower()
@@ -190,7 +182,7 @@ def check(progress=lambda text: None):
         waiting = _waiting(s)
         known = set(s.scalars(select(db.Reply.message_id)))
     db.set_setting("mail_checked", datetime.now().isoformat())
-    if not waiting:
+    if not waiting and not db.get_setting("mail_alerts"):
         return "No sent applications to check yet"
     progress("Reply reader: opening your inbox, read-only")
     address = db.get_setting("mail_address")
@@ -201,12 +193,14 @@ def check(progress=lambda text: None):
         raise
     db.set_setting("mail_problem", "")
     try:
-        found = _read(box, waiting, known, address, progress)
+        found = _read(box, waiting, known, address, progress) if waiting else 0
+        jobs = alerts.read(box, progress)
     except (imaplib.IMAP4.error, OSError):
         raise MailProblem("The mail server stopped answering. It will be tried again later.") from None
     finally:
         _close(box)
-    return f"{found} new {'reply' if found == 1 else 'replies'} found" if found else "No new replies"
+    text = f"{found} new {'reply' if found == 1 else 'replies'} found" if found else "No new replies"
+    return text + (f", and {jobs} new {'job' if jobs == 1 else 'jobs'} from alerts" if jobs else "")
 
 
 def _read(box, waiting, known, own_address, progress):

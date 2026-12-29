@@ -49,7 +49,7 @@ def search_cost():
     return google_source()[1] * len(db.get_setting("search_queries")) + naukri_source()[1]
 
 
-def _count_search():
+def count_search():
     # Counted first, so a crash can never lead to more searches than the limit.
     db.set_setting("searches_used", {"month": _month(), "count": searches_used() + 1})
 
@@ -89,7 +89,7 @@ def search_google(progress, done, mark_done):
             errors.append("the monthly search limit is reached")
             break
         progress(f"Job finder: searching for {query}")
-        _count_search()
+        count_search()
         mark_done(query)
         try:
             results = search_jobs(query, location)
@@ -112,7 +112,7 @@ def search_naukri(progress, done, mark_done):
     if searches_used() >= db.get_setting("monthly_search_limit"):
         return "Naukri was skipped, because the monthly search limit is reached"
     progress("Job finder: looking for new Naukri posts")
-    _count_search()
+    count_search()
     mark_done("naukri")
     roles, place, new, seen = db.get_setting("search_queries"), db.get_setting("search_location"), 0, 0
     try:

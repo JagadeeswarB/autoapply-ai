@@ -11,7 +11,7 @@ from datetime import datetime
 from sqlalchemy import select, update
 
 from agents import finder, letter, preparer, tailor
-from services import applications, autopilot, backup, db, interview, job_store, learning, mail, paths, single
+from services import applications, autopilot, backup, db, interview, job_store, learning, mail, paths, rounds, single
 
 ALREADY_RUNNING = 3
 log = logging.getLogger("worker")
@@ -44,7 +44,8 @@ def queue_best_jobs():
         rows = s.scalars(select(db.Job).where(
             db.Job.state != "hidden", db.Job.closed.is_(False), db.Job.score >= db.get_setting("auto_prepare_min_score"),
             db.Job.id.not_in(taken)).order_by(db.Job.score.desc(), db.Job.first_seen.desc()))
-        ids = [job.id for job in rows if len(job.description) >= 200 and job.links and not job.suspicious][:count]
+        ids = [job.id for job in sorted(rows, key=job_store.rank, reverse=True)
+               if len(job.description) >= 200 and job.links and not job.suspicious][:count]
     for job_id in ids:
         db.add_task("prepare", job_id=job_id)
     return len(ids)
@@ -100,6 +101,10 @@ def run_interview(task_id, payload, progress):
     return interview.make(payload["job_id"], progress)
 
 
+def run_rounds(task_id, payload, progress):
+    return rounds.look_up(payload["job_id"], not payload.get("asked"), progress)
+
+
 def run_mail(task_id, payload, progress):
     return mail.check(progress)
 
@@ -110,9 +115,9 @@ def run_backup(task_id, payload, progress):
 
 HANDLERS = {"search": run_search, "source": run_source, "prepare": run_prepare, "fill": run_fill,
             "backup": run_backup, "learn": run_learn,
-            "letter": run_letter, "interview": run_interview, "mail": run_mail}
+            "letter": run_letter, "interview": run_interview, "rounds": run_rounds, "mail": run_mail}
 # These can safely run again after a restart. A form must never be opened twice by itself.
-REPEATABLE = {"search", "source", "prepare", "backup", "learn", "letter", "interview", "mail"}
+REPEATABLE = {"search", "source", "prepare", "backup", "learn", "letter", "interview", "mail"}  # looking up rounds costs a search, so it is not repeated
 
 
 # ---------- the loop ----------

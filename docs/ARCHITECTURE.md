@@ -27,7 +27,7 @@ flowchart LR
 - **`website/`** shows the data and records decisions. Slow work goes to the worker.
 - **`services/`** holds the shared code: database, login, keys, AI models, scoring, spam rules, approvals and resume reading.
 - **`extension/`** is the browser extension. The form filler uses its `fields.js`, `fill.js` and `confirm.js` too, so both read forms and confirmations in the same way.
-- **`knowledge/career_notes.json`** holds the adviser's notes, each with its source.
+- **`knowledge/`** holds the adviser's notes and the typical interview rounds, each with its source.
 - **`mcp_server/`** offers the agents to an MCP app. `resume_mcp.py` is an older, smaller set of resume tools.
 
 ## The agents
@@ -43,10 +43,10 @@ flowchart LR
 | Cover letter writer | `agents/letter.py` | Yes |
 | Form filler | `agents/filler.py`, `agents/form_answers.py`, `services/autopilot.py` | No |
 | Learning coach | `services/learning.py` | Yes, for study plans |
-| Interview coach | `services/interview.py` | Yes |
+| Interview coach | `services/interview.py`, `services/rounds.py` | Yes, but not for the rounds |
 | Career adviser | `services/adviser.py`, `services/pay.py` | Yes, but not for the sums |
-| Reply reader | `services/mail.py` | No |
-| Tracker | `services/applications.py`, `services/backup.py` | No |
+| Reply reader | `services/mail.py`, `services/alerts.py` | No |
+| Tracker | `services/applications.py`, `services/outreach.py`, `services/insights.py`, `services/backup.py` | No |
 
 ## From job to application
 
@@ -81,11 +81,17 @@ Before pressing Submit, it writes to the database that it is sending. If the sit
 
 `extension/confirm.js` decides whether a page confirms an application. The form must be gone, and the page must say so in clear words or have a thank-you address. After the extension fills in a form, it watches that one tab for up to two hours, and only while it stays on the same site. The result counts only for an application with a valid approval whose form was filled in. An email counts only if it came after the approval and names one job title at that company.
 
+Interview rounds come from titles and snippets of Google results that name the company and mention an interview. Fixed rules find round names in them. No model is used, so no round is invented. Each company is looked up once by itself, and only when the monthly limit still covers the daily job search. Messages and LinkedIn text are put together from the Profile and resume lines without a model.
+
 The adviser finds notes by shared words, where rare words count more. It needs no embedding model, so it runs on a small computer. Only the best notes, the user's own facts and the finished sums go to the model. Python then removes sentences with a figure that was not given, and words to say that claim something the resume does not show. Questions that ask for a personal story never reach the model.
+
+## The look
+
+One dark look called Night radar. The colours are in `.streamlit/config.toml` and `website/common.py`. `website/radar.py` draws the map on Home: distance is the match score, and the angle only keeps the names apart. On a phone a list replaces it.
 
 ## Data
 
-Everything is in `data/autoapply.db`. Main tables: `jobs`, `job_links`, `sources`, `resumes`, `applications`, `application_events`, `saved_answers`, `learning`, `interview_prep`, `replies`, `advice`, `tasks`, `settings` and `login_sessions`. SQLAlchemy is used, so moving to PostgreSQL later is possible.
+Everything is in `data/autoapply.db`. Main tables: `jobs`, `job_links`, `sources`, `resumes`, `applications`, `application_events`, `saved_answers`, `learning`, `interview_prep`, `company_rounds`, `replies`, `advice`, `tasks`, `settings` and `login_sessions`. SQLAlchemy is used, so moving to PostgreSQL later is possible.
 
 After a restart, an interrupted search or resume task runs again once. Form filling never restarts by itself.
 
@@ -97,7 +103,7 @@ After a restart, an interrupted search or resume task runs again once. Form fill
 - Job text is shown as plain text, and the model is told to ignore instructions in it. Python checks its output.
 - The form filler opens only Lever's, Ashby's and Greenhouse's own addresses. Greenhouse forms are never submitted by it.
 - The extension has access to a page only after you press its icon. After it fills in a form, it watches that tab for the site's confirmation. Its requests need a connection code, and only the code's hash is stored. It gets answers only for applications you approved, and nothing on LinkedIn, Naukri or Indeed.
-- The mailbox is opened read-only. Only emails that match an application are kept, and a status changes only when you agree, except for the clear receipts described above.
+- The mailbox is opened read-only. From job alerts only the jobs are kept, their tracking codes are removed, and their links are never opened. Otherwise only emails that match an application are kept, and a status changes only when you agree, except for the clear receipts described above.
 - MCP has no tool to approve, send or turn on Auto apply.
 
 The fact check compares words, so it can miss a small change in meaning. That is why every changed line is shown for review.

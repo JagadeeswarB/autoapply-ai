@@ -20,7 +20,7 @@ chrome.runtime.onMessage.addListener(async (message, sender) => {
       headers: {'Content-Type': 'application/json', 'X-AutoApply-Code': code || ''},
       body: JSON.stringify({application: watch.application, url: message.url, words: message.confirmed})});
     if ((await answer.json()).sent) {
-      chrome.action.setBadgeBackgroundColor({color: '#0f766e', tabId: sender.tab.id});
+      chrome.action.setBadgeBackgroundColor({color: '#ffab91', tabId: sender.tab.id});
       chrome.action.setBadgeText({text: '✓', tabId: sender.tab.id});
     }
   } catch (error) {

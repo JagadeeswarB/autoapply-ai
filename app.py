@@ -23,17 +23,15 @@ EXTENSION_PATHS = {f"/extension/{action}" for action in extension.ACTIONS}
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoApply AI</title><style>
-:root{color-scheme:light dark;--bg:#f4f7f6;--card:#fff;--text:#12211e;--soft:#55686a;--line:#d3dfdc;--main:#0f766e}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1514;--card:#15201e;--text:#ecf5f3;--soft:#9db3ae;--line:#2a3b38}}
+:root{color-scheme:dark;--bg:#21112b;--card:#321d3f;--text:#f7effa;--soft:#cdb9d6;--line:#6d4b82;--main:#ffab91}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);
 color:var(--text);font:16px/1.5 system-ui,"Segoe UI",sans-serif;padding:20px}
-main{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:32px}
+main{width:100%;max-width:380px;background:var(--card);border:0;border-radius:28px;padding:32px}
 svg{display:block;width:44px;height:44px;margin-bottom:16px}h1{font-size:24px;margin:0 0 4px}p{color:var(--soft);margin:0 0 20px}label{display:block;font-weight:600;margin:14px 0 6px}
-input{width:100%;padding:11px 12px;font:inherit;border:1px solid var(--line);border-radius:8px;background:transparent;
-color:inherit}button{width:100%;margin-top:22px;padding:12px;font:inherit;font-weight:600;color:#fff;
-background:var(--main);border:0;border-radius:8px;cursor:pointer}input:focus-visible,button:focus-visible{
-outline:3px solid #5fd0bd;outline-offset:2px}.error{color:#c62828;font-weight:600}
-@media(prefers-color-scheme:dark){.error{color:#ff9a90}}</style></head><body><main>[mark]<h1>AutoApply AI</h1>[body]</main></body></html>"""
+input{width:100%;padding:11px 12px;font:inherit;border:1px solid var(--line);border-radius:14px;background:transparent;
+color:inherit}button{width:100%;margin-top:22px;padding:12px;font:inherit;font-weight:600;color:#21112b;
+background:var(--main);border:0;border-radius:99px;cursor:pointer}input:focus-visible,button:focus-visible{
+outline:3px solid #c7a9ff;outline-offset:2px}.error{color:#ff9a90;font-weight:600}</style></head><body><main>[mark]<h1>AutoApply AI</h1>[body]</main></body></html>"""
 LOGIN = """<p>Sign in to your job dashboard.</p>[message]<form method="post" action="/login">
 <label for="password">Password</label><input id="password" name="password" type="password"
 autocomplete="current-password" required autofocus><button>Sign in</button></form>"""

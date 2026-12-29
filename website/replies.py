@@ -12,7 +12,7 @@ if not mail.connected():
     with st.container(border=True, key="card_connect"):
         st.markdown("**Connect your mailbox**")
         st.write("The website looks in your inbox every three hours for emails from companies you applied to. It opens the inbox "
-                 "read-only, so it cannot send, delete or mark anything, and it keeps only the emails that match.")
+                 "read-only, so it cannot send, delete or mark anything, and it keeps only the emails that match. From job-alert emails it keeps only the jobs.")
         st.markdown(
             "1. Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) in your Google Account.\n"
             "2. Make an [app password](https://myaccount.google.com/apppasswords) named AutoApply.\n"

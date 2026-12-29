@@ -1,16 +1,17 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import streamlit as st
 from sqlalchemy import func, select
 
 from agents import boards
-from services import applications, db, interview, keys, learning, mail, profile, questions, setup
-from website import common
+from services import applications, db, interview, job_store, keys, learning, mail, profile, questions, setup
+from website import common, radar
 
 with db.session() as s:
     new_jobs = [job for job in s.scalars(select(db.Job).where(
-        db.Job.state == "new", db.Job.score >= 50, db.Job.closed.is_(False), db.Job.first_seen >= datetime.now() - timedelta(days=7),
-        db.Job.id.not_in(select(db.Application.job_id))).order_by(db.Job.score.desc()).limit(40)) if not job.suspicious][:4]
+        db.Job.state != "hidden", db.Job.score >= radar.LOWEST, db.Job.closed.is_(False),
+        db.Job.id.not_in(select(db.Application.job_id)))) if not job.suspicious]
+    new_jobs.sort(key=job_store.rank, reverse=True)
     everything = list(s.scalars(select(db.Application).order_by(db.Application.created.desc())))
     open_jobs = s.scalar(select(func.count()).select_from(db.Job).where(
         db.Job.state != "hidden", db.Job.closed.is_(False)))
@@ -19,6 +20,7 @@ with db.session() as s:
 
     companies = s.scalar(select(func.count()).select_from(db.Source).where(
         db.Source.enabled, db.Source.kind.in_(boards.NAMES)))
+GOOD = 65  # inside the second ring of the map
 can_search = companies or keys.get(keys.SERPAPI)
 
 unclear = [item for item in everything if item.submit_state == "unknown"]
@@ -35,7 +37,13 @@ count = lambda *names: sum(item.status in names for item in everything)
 hour = datetime.now().hour
 name = ((profile.load() or {}).get("full_name") or "").split()
 hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
-common.head(f"{hello}, {name[0].title()}" if name else hello, "Here is where your job search stands today.")
+good = [job for job in new_jobs if job.score >= GOOD]
+with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
+    common.head(f"{len(good)} good job{'' if len(good) == 1 else 's'} close to you" if good else "No good matches yet",
+                f"{hello}{', ' + name[0].title() if name else ''}. {open_jobs} open jobs. "
+                + ("The nearer the dot, the better it fits your resume." if new_jobs else "New ones appear here after the daily search."))
+    if new_jobs and st.button("See the jobs", type="primary"):
+        st.switch_page("jobs.py")
 common.show_live_tasks()
 
 
@@ -47,6 +55,11 @@ def open_interview(job_id):
     st.session_state["interview_job"] = job_id
     st.switch_page("interview_page.py")
 
+
+named, dots = radar.draw(new_jobs)
+off_map = open_jobs - dots
+if off_map > 0:
+    st.caption(f"{off_map} other open jobs are not on the map, because they match less, have no score, look suspicious, or are already prepared.")
 
 # The single most useful thing to do now, in order of urgency.
 if unclear:
@@ -75,8 +88,8 @@ elif drafts:
            lambda: common.open_application(drafts[0].id))
 elif due:
     now = (f"Follow up on {number(due, 'application', 'applications')}",
-           f"It has been a while since you applied to {due[0].job.company}.", "Open Tracker",
-           lambda: st.switch_page("tracker.py"))
+           f"It has been a while since you applied to {due[0].job.company}.", "See the message",
+           lambda: (st.session_state.update(message_first=due[0].id), common.open_application(due[0].id)))
 elif new_jobs:
     now = ("Look at your best new match", f"{new_jobs[0].title} at {new_jobs[0].company}", "See jobs",
            lambda: st.switch_page("jobs.py"))
@@ -86,26 +99,29 @@ elif not can_search:
 else:
     now = ("You are up to date", f"The next search runs at {db.get_setting('search_time')}. You can also add a job yourself.",
            "Add a job", lambda: st.switch_page("jobs.py"))
-with st.container(key="next", border=True, horizontal=True, vertical_alignment="center",
-                  horizontal_alignment="distribute"):
+first, second = st.columns(2, gap="medium")
+with first, st.container(key="next", border=True, horizontal=True, vertical_alignment="center",
+                         horizontal_alignment="distribute", height="stretch"):
     st.markdown(f"### {common.plain(now[0])}\n{common.plain(now[1])}")
     if st.button(now[2], key="do_next"):
         now[3]()
 
-common.flow([("Open jobs", open_jobs), ("To review", len(drafts)), ("Approved", len(ready)),
-             ("Applied", count(db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED)),
-             ("Interviews", count(db.INTERVIEW)), ("Offers", count(db.OFFER))])
+with second:
+    common.flow([("Open jobs", open_jobs), ("To review", len(drafts)), ("Approved", len(ready)),
+                 ("Applied", count(db.APPLIED, db.INTERVIEW, db.OFFER, db.REJECTED)),
+                 ("Interviews", count(db.INTERVIEW)), ("Offers", count(db.OFFER))])
 
 left, right = st.columns([3, 2], gap="medium")
-with left:
-    st.subheader("Best new matches")
-    if not new_jobs:
-        st.info("No new matches yet. New ones appear after the daily search.")
-    for job in new_jobs:
+with left, st.container(key="nearest"):
+    st.subheader("Nearest to you")
+    if not named:
+        st.info("No matches yet. They appear after the daily search.")
+    for job in named:
         with st.container(border=True, key=f"card_job{job.id}"):
             st.html(common.job_html(job))
-    if new_jobs:
-        st.page_link("jobs.py", label="See all jobs", icon=":material/arrow_forward:")
+            if st.button("Open", key=f"open{job.id}"):
+                st.session_state["job_from_home"] = job.id
+                st.switch_page("jobs.py")
 
 with right:
     goal, done = db.get_setting("daily_jobs"), common.applied_today()

@@ -23,12 +23,12 @@ for title, text in (
                         "pages. Every new job gets an ID, such as AA-0012."),
         ("It is checked", "The spam check looks for signs of a scam. The match score compares the job with your resume."),
         ("It is prepared", "The best new matches get a tailored copy of your resume, a cover letter and drafted answers, up to your daily number."),
-        ("You review it", "In Applications, read each changed line. Put back your own wording with one press. Fill in blank answers."),
+        ("You review it", "In Applications, read the changed lines one at a time. Put back your own wording with one press. Fill in blank answers."),
         ("It is sent", "In Manual apply you apply on the site. In Semi apply the form is filled in and you press Submit. In Auto "
                        "apply strong matches on Lever and Ashby are sent for you."),
         ("It is followed", "It moves to Applied by itself when the site or an email clearly confirms it. The Tracker reminds you to follow up. Replies finds employers' emails, if you "
                            "connect your mailbox."),
-        ("You prepare", "Interview gives likely questions for the job. Adviser helps with an offer or a salary talk. Learn shows which skills your best matches ask for.")):
+        ("You prepare", "Interview shows the likely rounds and questions for the job. Get hired faster has messages to send and text for LinkedIn. Adviser helps with an offer or a salary talk. Learn shows which skills your best matches ask for.")):
     st.markdown(f"**{title}.** {text}")
 
 st.subheader("Common questions")
@@ -39,6 +39,8 @@ for question, answer in (
                                                  "guesses it, so ask for the range in the first call."),
         ("Can it apply on Naukri or LinkedIn for me?", "No. Their terms restrict automation, and your account could be blocked. "
                                                        "It prepares everything, so applying there takes you a minute."),
+        ("How sure are the interview rounds?", "Reported rounds come from public pages that name the company, with links and dates. They may be about another role or year. "
+                                               "Typical rounds are usual for the role, not known for the company. Ask the recruiter to be sure."),
         ("Which design should I choose?", "The Word file keeps your own design. The PDF designs have one column and plain text, which hiring "
                                           "systems read well. If a form asks for a certain file type, use that one."),
         ("Can it fill in Workday or other forms?", "Yes, with the browser extension on the Portals page. You sign in there, open the form and "

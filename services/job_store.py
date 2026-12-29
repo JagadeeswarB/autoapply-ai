@@ -1,6 +1,7 @@
 """Save jobs, merge duplicates and keep every application link."""
 import hashlib
 import json
+import re
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -81,6 +82,31 @@ def save(title, company, description="", location="", links=(), kind="pasted", e
         score_one(job)
         check_spam(job)
         return job.id, new
+
+
+FRESH_DAYS = 3
+
+
+def age_days(job):
+    """How many days ago a job was posted, or first seen when the site does not say."""
+    now, text = datetime.now(), (job.posted or "").lower()
+    if re.fullmatch(r"\d{4}-\d\d-\d\d", text):
+        return max(0, (now - datetime.fromisoformat(text)).days)
+    seen = max(0, (now - job.last_seen).days)  # "2 days ago" was true when the job was last seen
+    if found := re.match(r"(\d+)\+? (minute|hour|day|week|month)", text):
+        return seen + int(found.group(1)) * {"day": 1, "week": 7, "month": 30}.get(found.group(2), 0)
+    if text in ("yesterday", "today", "just posted"):
+        return seen + (text == "yesterday")
+    return max(0, (now - job.first_seen).days)
+
+
+def is_fresh(job):
+    return age_days(job) <= FRESH_DAYS
+
+
+def rank(job):
+    """For showing strong, new jobs first. A few points for a new post never lift a weak match over a strong one."""
+    return (job.score or 0) + (10 if is_fresh(job) else 0), job.first_seen
 
 
 def add_description(job_id, text):

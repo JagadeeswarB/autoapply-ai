@@ -42,6 +42,9 @@ DEFAULT_SETTINGS = {
     "mail_server": "",
     "extension_token": "",
     "auto_track": True,
+    "mail_alerts": True,
+    "alerts_read": [],
+    "auto_rounds": True,
 }
 
 
@@ -136,6 +139,7 @@ class Application(Base):
     hold: Mapped[bool] = mapped_column(Boolean, default=False)  # never send this one automatically
     approved_by: Mapped[str] = mapped_column(String(10), default="")  # you, or auto
     design: Mapped[str] = mapped_column(String(20), default="")  # a PDF design, or empty for the Word file
+    contacted: Mapped[date | None] = mapped_column(Date)  # when the user last wrote to someone there
     form_opened: Mapped[datetime | None] = mapped_column(DateTime)  # the job's form was opened, and the result is not known yet
     created: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
@@ -179,6 +183,14 @@ class InterviewPrep(Base):
     questions: Mapped[list] = mapped_column(JSON, default=list)
     notes: Mapped[dict] = mapped_column(JSON, default=dict)
     updated: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class CompanyRounds(Base):
+    """Search results about interviews at one company. They are looked up once and kept."""
+    __tablename__ = "company_rounds"
+    company: Mapped[str] = mapped_column(String(300), primary_key=True)
+    pages: Mapped[list] = mapped_column(JSON, default=list)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class Reply(Base):
@@ -245,6 +257,7 @@ NEW_COLUMNS = [
     ("applications", "hold", "BOOLEAN NOT NULL DEFAULT 0"),
     ("applications", "approved_by", "VARCHAR(10) NOT NULL DEFAULT ''"),
     ("applications", "design", "VARCHAR(20) NOT NULL DEFAULT ''"), ("applications", "form_opened", "DATETIME"),
+    ("applications", "contacted", "DATE"),
 ]
 
 
@@ -338,6 +351,17 @@ def add_task(kind, **payload):
 
 def normalise(text):
     return " ".join(re.sub(r"[^a-z0-9+#]+", " ", (text or "").lower()).split())
+
+
+ENDINGS = {"inc", "ltd", "limited", "llc", "llp", "pvt", "private", "corp", "corporation", "gmbh", "plc", "co", "company", "india"}
+
+
+def company_words(company):
+    """A company's name without endings such as Pvt Ltd."""
+    words = normalise(company).split()
+    while len(words) > 1 and words[-1] in ENDINGS:
+        words.pop()
+    return " ".join(words)
 
 
 def dump(value):
