@@ -15,7 +15,7 @@ RESULTS = [
      "snippet": "The process had 4 rounds: an online test, two technical rounds and an HR round."},
     {"title": "My Acme Analytics interview experience", "link": "https://medium.com/y", "snippet": "Online assessment, then a managerial round."},
     {"title": "Acme Tools interview questions", "link": "https://a.example/z", "snippet": "Acme Analytics is another company. Coding round."},
-    {"title": "Acme Analytics careers", "link": "https://acme.example", "snippet": "Interview with us in 9 rounds"},
+    {"title": "Acme Analytics careers", "link": "https://acme.example", "snippet": "Join us. 9 rounds of golf"},
     {"title": "Acme Analytics interview", "link": "javascript:alert(1)", "snippet": "HR round"}]
 
 
@@ -45,6 +45,10 @@ class RoundsTests(Home):
             search.assert_not_called()
             self.assertIn("No interview reports", rounds.look_up(self.job.id))
         self.assertEqual(rounds.reported(self.job).pages, [])
+        db.set_setting("monthly_search_limit", 50)
+        with patch.object(rounds, "web_search", return_value=RESULTS):
+            rounds.look_up(self.job.id, search_name="Acme Tools")
+        self.assertEqual([page["title"] for page in rounds.reported(self.job).pages], ["Acme Tools interview questions"])
 
     def test_hidden_companies_and_role_families(self):
         self.job.company = "A Client of Analytics Vidhya"

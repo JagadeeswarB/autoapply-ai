@@ -102,7 +102,7 @@ def run_interview(task_id, payload, progress):
 
 
 def run_rounds(task_id, payload, progress):
-    return rounds.look_up(payload["job_id"], not payload.get("asked"), progress)
+    return rounds.look_up(payload["job_id"], not payload.get("asked"), progress, payload.get("name", ""))
 
 
 def run_mail(task_id, payload, progress):

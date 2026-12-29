@@ -64,7 +64,7 @@ When an application moves to Applied, **Interview** shows the likely rounds in t
 - **Reported for this company** lists pages found with one Google search, each with its site, link and date. The rounds named there are counted by fixed rules. They may be about another role, city or year, so open the links. If nothing is found, it says so. The website does not open the pages itself, because sites such as Glassdoor and AmbitionBox restrict automated reading.
 - **Typical rounds** come from a published guide for that kind of role. They are not about the company.
 
-The search is done once for each company, and only if the month still has searches to spare after finding jobs. You can also press **Look it up** yourself.
+The search is done once for each company, and only if the month still has searches to spare after finding jobs. You can also press **Look it up** yourself, with a better known name if the post uses an unusual one.
 
 The page also gets likely questions, short advice and a matching line of your resume. Write your own short answers and practise them. The questions are guesses by the AI model.
 

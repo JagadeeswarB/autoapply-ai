@@ -52,17 +52,22 @@ def show_rounds():
                 st.markdown(f"[{common.plain(page['title'])}]({page['url'].replace(')', '%29').replace(' ', '%20')})  \n"
                             f"{common.plain(page['site'])}, {common.plain(page['date']) or 'date not shown'}")
                 st.caption(common.plain(page["text"]))
-            st.caption(f"From Google results on {found.at:%d %b %Y}. They may be about another role, city or year. Open a link to read more.")
+            searched = found.pages[0].get("searched", "").title()
+            st.caption(f"From Google results{' for ' + common.plain(searched) if searched else ''} on {found.at:%d %b %Y}. They may be about another role, city or year. Open a link to read more.")
         elif found:
             st.write(f"Nothing about interviews at this company was found on {found.at:%d %b %Y}. Use the typical rounds below, and ask the recruiter.")
         elif rounds.can_look_up(job):
             st.write("Not looked up yet.")
         else:
             st.write("This cannot be looked up, because the post hides the company's name or there is no SerpApi key in Settings.")
-        with st.container(horizontal=True):
+        name = ""
+        if rounds.can_look_up(job):
+            name = st.text_input("Company name to search for", job.company, max_chars=80, key=f"rounds_name{picked}",
+                                 help="Use the best known name, such as Amazon instead of Amazon Science.")
+        with st.container(horizontal=True, vertical_alignment="center"):
             if rounds.can_look_up(job) and st.button("Looking" if looking else "Look again" if found else "Look it up", disabled=looking,
                                                     help="Uses one of your monthly searches."):
-                db.add_task("rounds", job_id=picked, asked=True)
+                db.add_task("rounds", job_id=picked, asked=True, name=name)
                 st.rerun()
             st.link_button("Search on Google yourself ↗", rounds.google_link(job))
     with st.expander(f"Typical rounds for {guide['name']}", expanded=not (found and found.pages), icon=":material/format_list_numbered:"):

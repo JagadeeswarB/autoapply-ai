@@ -64,8 +64,8 @@ def spare_searches(now=None):
     return db.get_setting("monthly_search_limit") - finder.searches_used() - days * finder.search_cost()
 
 
-def look_up(job_id, by_itself=False, progress=lambda text: None):
-    """Search once for a company's interview reports and save what was found."""
+def look_up(job_id, by_itself=False, progress=lambda text: None, search_name=""):
+    """Search once for a company's interview reports and save what was found. The user can give a better known name to search for."""
     with db.session() as s:
         job = s.get(db.Job, job_id)
     if job is None:
@@ -82,22 +82,22 @@ def look_up(job_id, by_itself=False, progress=lambda text: None):
     progress(f"Interview coach: looking for interview reports about {job.company}")
     finder.count_search()
     kind = "data scientist" if typical(job) is _guide()["data"] else job.title
-    name = _key(job)
+    name = db.company_words(search_name) or _key(job)
     results = web_search(f'"{name}" {kind} interview process rounds experience', db.get_setting("search_location"), recent=False)
     pages = [page for result in results if (page := _page(result, name))][:8]
     with db.session() as s:
-        s.merge(db.CompanyRounds(company=name, pages=pages, at=datetime.now()))
+        s.merge(db.CompanyRounds(company=_key(job), pages=pages, at=datetime.now()))
     return f"{len(pages)} pages about interviews at {job.company} found" if pages else f"No interview reports about {job.company} were found"
 
 
 def _page(result, name):
     """One search result, or None when it is not clearly about interviews at this company."""
     title, text, url = (" ".join(str(result.get(field) or "").split()) for field in ("title", "snippet", "link"))
-    if not safe_link(url) or f" {name} " not in f" {db.normalise(title)} " or not re.search(r"interview", title, re.I):
+    if not safe_link(url) or f" {name} " not in f" {db.normalise(title)} " or not re.search(r"interview", f"{title} {text}", re.I):
         return None
     words = f"{title}. {text}"
     counts = [NUMBER.get(found.lower()) or int(found) for found in COUNT.findall(words)]
-    return {"title": title[:200], "url": url, "text": text[:400], "date": str(result.get("date") or "")[:40],
+    return {"searched": name, "title": title[:200], "url": url, "text": text[:400], "date": str(result.get("date") or "")[:40],
             "site": (urlsplit(url).hostname or "").removeprefix("www."),
             "rounds": [label for label, rule in KINDS if re.search(rule, words, re.I)], "count": counts[0] if counts else 0}
 
