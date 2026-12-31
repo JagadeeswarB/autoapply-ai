@@ -1,8 +1,8 @@
 # AutoApply AI
 
-**A free AI job-search assistant that runs on your own computer, and checks every line so it doesn't invent things on your resume.**
+**An AI job-search assistant, free for personal use, that runs on your own computer and checks every line so it doesn't invent things on your resume.**
 
-[![Release](https://img.shields.io/github/v/release/JagadeeswarB/autoapply-ai)](https://github.com/JagadeeswarB/autoapply-ai/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)
+[![Release](https://img.shields.io/github/v/release/JagadeeswarB/autoapply-ai)](https://github.com/JagadeeswarB/autoapply-ai/releases) [![Free for noncommercial use](https://img.shields.io/badge/license-free%20for%20noncommercial%20use-blue)](#license-and-permission) ![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)
 
 It finds jobs, warns you about scams, writes a tailored resume and cover letter for each one, helps you apply, and then interviews you for practice.
 
@@ -150,6 +150,10 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 
 Your resume, jobs, answers, password hash and keys stay on your computer, and `.gitignore` keeps them out of Git. Searches send your job titles and location to SerpApi, and looking up interview rounds sends a company name and a role. With Claude or ChatGPT, job texts and resume lines go to that company. So do your questions to the Adviser, and your salary figures only if you allow it. With Ollama they do not leave your computer. In Semi and Auto apply, and with the extension, your resume and answers go to the job site whose form is filled in. In the mock interview, recordings stay on your computer and are never saved. The text of your answers goes to the AI you chose. Emails are read directly from your mail server, sorted by fixed rules, and never sent to an AI company.
 
-## License
+## License and permission
 
-[MIT](LICENSE). One package it uses, PyMuPDF, has its own license (AGPL or commercial), which matters if you distribute a product that includes it. The font Instrument Sans is under the [SIL Open Font License](website/static/OFL.txt).
+AutoApply AI is free for personal and other noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Using it for your own job search is fine. You may also change it and share it for noncommercial purposes, if you pass on the license and its "Required Notice" line.
+
+**Business use needs permission.** That includes offering it as a paid website or service, selling it, or using it in a company's work. To ask, [open an issue](https://github.com/JagadeeswarB/autoapply-ai/issues/new?title=Permission%20for%20business%20use) and say who you are and what you want to do. Issues are public, so leave out private details. Wait for a written yes before you start.
+
+The code can be read by anyone, but this is not an open source license. Copies taken under the earlier MIT license keep that license. The packages it installs and the font Instrument Sans ([SIL Open Font License](website/static/OFL.txt)) keep their own licenses.

@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from unittest.mock import patch
 
-import pymupdf
+import pdfplumber
 import uvicorn
 from docx import Document
 from playwright.sync_api import Error as BrowserError
@@ -92,8 +92,8 @@ class DesignTests(Home):
         sample_resume(source)
         for design in designs.DESIGNS:
             made = designs.resume_pdf(source, design)
-            with pymupdf.open(made) as pdf:
-                text = " ".join("".join(page.get_text() for page in pdf).split())
+            with pdfplumber.open(made) as pdf:
+                text = " ".join("\n".join(page.extract_text() for page in pdf.pages).split())
             self.assertIn("reached 87% accuracy", text)
             self.assertIn("sample@example.com", text)
         with patch.object(designs, "resume_html", return_value="<p>Only this</p>"):

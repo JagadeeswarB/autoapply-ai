@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from statistics import median
 
-import pymupdf
+import pdfplumber
 from docx import Document
 from docx.enum.text import WD_TAB_ALIGNMENT
 from docx.oxml.ns import qn
@@ -57,31 +57,34 @@ class Line:
         return bool(numbered or "list" in style or BULLET.match(self.text) or sentence)
 
 
-def _pdf_line_text(line):
+def _pdf_line_text(chars):
     """Return a line's text, closing up headings written as "S K I L L S"."""
-    chars = [char for span in line["spans"] for char in span["chars"]]
-    text = "".join(char["c"] for char in chars)
+    text = chars[0]["text"]
+    usual = max(0, median([right["x0"] - left["x1"] for left, right in zip(chars, chars[1:])] or [0]))  # wide lettering
+    for left, right in zip(chars, chars[1:]):
+        # Some PDFs move the pen instead of writing a space.
+        moved = right["x0"] - left["x1"] > usual + 0.2 * right["size"] and left["text"].strip() and right["text"].strip()
+        text += (" " if moved else "") + right["text"]
     words = text.split()
     if len(words) < 5 or sum(len(word) == 1 for word in words) < 0.8 * len(words):
         return " ".join(words)
-    letters = [char for char in chars if char["c"].strip()]
-    gaps = [right["bbox"][0] - left["bbox"][2] for left, right in zip(letters, letters[1:])]
+    letters = [char for char in chars if char["text"].strip()]
+    gaps = [right["x0"] - left["x1"] for left, right in zip(letters, letters[1:])]
     wide = 2 * median(gaps)
-    return letters[0]["c"] + "".join(
-        (" " if gap > wide else "") + char["c"] for gap, char in zip(gaps, letters[1:]))
+    return letters[0]["text"] + "".join(
+        (" " if gap > wide else "") + char["text"] for gap, char in zip(gaps, letters[1:]))
 
 
 def _pdf_rows(pdf):
     """Return the visual rows of a PDF from top to bottom."""
     rows = []
-    for page in pdf:
+    for page in pdf.pages:
         pieces = []
-        for block in page.get_text("rawdict")["blocks"]:
-            for line in block.get("lines", []):
-                text = _pdf_line_text(line)
-                if text:
-                    x0, y0, x1, _ = line["bbox"]
-                    pieces.append({"text": text, "x0": x0, "x1": x1, "y": y0, "font": line["spans"][0]["font"]})
+        for piece in page.dedupe_chars().extract_words(keep_blank_chars=True, x_tolerance_ratio=1, return_chars=True):
+            text = _pdf_line_text(piece["chars"])
+            if text:
+                pieces.append({"text": text, "x0": piece["x0"], "x1": piece["x1"], "y": piece["bottom"],
+                               "font": piece["chars"][0]["fontname"]})
         pieces.sort(key=lambda piece: piece["y"])
         same_row = []
         for piece in pieces:
@@ -138,9 +141,9 @@ def _pdf_items(rows):
 
 def _pdf_to_document(path):
     """Rebuild a PDF as a simple one-column Document. The PDF's design is not kept."""
-    with pymupdf.open(path) as pdf:
+    with pdfplumber.open(path) as pdf:
         rows = _pdf_rows(pdf)
-        links = [link["uri"] for page in pdf for link in page.get_links() if link.get("uri", "").startswith("http")]
+        links = [link["uri"] for page in pdf.pages for link in page.hyperlinks if (link.get("uri") or "").startswith("http")]
     document = Document()
     if not rows:
         return document

@@ -24,13 +24,13 @@ To stop it, run `python start.py --stop --demo`. To begin again, stop it and del
 
 | Time | Show | Say |
 |---|---|---|
-| 0 to 5 s | **Home**, the map of matches | "This is a free AI job-search assistant that runs on my own laptop." |
+| 0 to 5 s | **Home**, the map of matches | "This is an AI job-search assistant that runs on my own laptop." |
 | 5 to 13 s | **Jobs**: open Fabrikam Foods and show the score and skills | "It finds jobs, scores each one against my resume, and tells me why." |
 | 13 to 18 s | The post by Quick Career Hub, with its warning | "It also catches scams, like this one asking for a registration fee." |
 | 18 to 32 s | **Applications**: the old and new wording of a line, then the skills under **Learn** | "It rewrites my resume for the job, but a fact check stops it from inventing anything. Skills I don't have go to a learning list, not on my resume." |
 | 32 to 36 s | The **Cover letter** tab | "The cover letter comes from my own lines too." |
 | 36 to 50 s | **Mock interview**: give a short answer, press **Get feedback**, cut the wait, and show the mark | "Then it interviews me, gives a mark out of 10, and shows what would raise it." |
-| 50 to 55 s | The GitHub page | "It's open source. The link is below." |
+| 50 to 55 s | The GitHub page | "It's free for personal use, and you can read all the code. The link is below." |
 
 An answer you can give in the mock interview, for a question about a problem at work:
 

@@ -2,7 +2,7 @@
 
 ## v1.0.0
 
-The first release of AutoApply AI, a free AI job-search assistant that runs on your own computer.
+The first release of AutoApply AI, an AI job-search assistant that runs on your own computer. It is free for personal and other noncommercial use.
 
 ### What you can do
 
@@ -28,6 +28,7 @@ You need Python 3.10 or newer, and Ollama or an API key. The daily Google search
 
 ### Good to know
 
+- Business use, such as a paid website, needs permission. See [License and permission](https://github.com/JagadeeswarB/autoapply-ai#license-and-permission).
 - It was built and tested on Windows 11. The code is written for macOS and Linux too, but has not been run there.
 - LinkedIn, Naukri and Indeed restrict automation, so everything is prepared and you apply there yourself.
 - Form filling was tested on made-up forms, not by submitting to a real company. Claude and ChatGPT were tested against a pretend server.

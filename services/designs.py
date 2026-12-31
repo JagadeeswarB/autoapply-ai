@@ -10,7 +10,7 @@ import subprocess
 import sys
 from html import escape
 
-import pymupdf
+import pdfplumber
 from docx import Document
 from docx.shared import Pt
 
@@ -94,8 +94,8 @@ def _print(markup, target, text):
         page.unlink(missing_ok=True)
     if not done or done.returncode or not target.exists():
         raise ValueError("The PDF could not be made. It needs Microsoft Edge or Google Chrome. You can still use the Word file.")
-    with pymupdf.open(target) as pdf:
-        have = "".join(_words("".join(page.get_text() for page in pdf)))
+    with pdfplumber.open(target) as pdf:
+        have = "".join(_words("\n".join(page.extract_text() for page in pdf.pages)))
     lost = [word for word in _words(text) if word not in have]
     if lost:
         target.unlink()
@@ -143,8 +143,13 @@ def letter_file(text, details, design=""):
 
 def pictures(pdf_file):
     """Each page as a PNG picture, for the preview on the website."""
-    with pymupdf.open(pdf_file) as pdf:
-        return [page.get_pixmap(dpi=110).tobytes("png") for page in pdf]
+    result = []
+    with pdfplumber.open(pdf_file) as pdf:
+        for page in pdf.pages:
+            output = io.BytesIO()
+            page.to_image(resolution=110, antialias=True).original.save(output, "PNG")
+            result.append(output.getvalue())
+    return result
 
 
 def _main(page, target):
