@@ -45,6 +45,8 @@ DEFAULT_SETTINGS = {
     "mail_alerts": True,
     "alerts_read": [],
     "auto_rounds": True,
+    "roles_since": "",  # when the job titles last changed
+    "demo": False,
     "voice_model": "",  # the speech model for the mock interview, once it is downloaded
 }
 

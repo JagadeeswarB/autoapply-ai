@@ -10,8 +10,8 @@ common.head("Get hired faster", "The steps that need you most, what gets you int
 with db.session() as s:
     rows = list(s.scalars(select(db.Application).order_by(db.Application.updated.desc())))
     taken = {item.job_id for item in rows}
-    fresh = [job for job in s.scalars(select(db.Job).where(db.Job.state != "hidden", db.Job.closed.is_(False),
-                                                           db.Job.score >= db.get_setting("auto_prepare_min_score")))
+    fresh = [job for job in job_store.fitting(s.scalars(select(db.Job).where(
+        db.Job.state != "hidden", db.Job.closed.is_(False), db.Job.score >= db.get_setting("auto_prepare_min_score"))))
              if job.id not in taken and not job.suspicious and job_store.is_fresh(job)]
 fresh.sort(key=job_store.rank, reverse=True)
 applied = [item for item in rows if item.status == db.APPLIED]

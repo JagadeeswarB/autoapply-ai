@@ -9,6 +9,7 @@ from sqlalchemy import select
 import worker
 from agents import finder
 from services import adviser, alerts, applications, db, demo, gaps, insights, job_store, keys, linkedin, mail, marks, mock, outreach, paths, profile, rounds, sorting, voice
+from services.matching import in_country, skills_in, title_points
 from tests.test_resume_workflow import JD
 from tests.test_version3 import DETAILS, Home, Mailbox, message
 
@@ -415,3 +416,58 @@ class DemoTests(Home):
         self.assertEqual(jobs["Quick Career Hub"].spam_level, "scam")
         self.assertEqual(profile.load()["full_name"], "Asha Example")
         self.assertIn("search", db.get_setting("agents_off"))
+        with db.session() as s:
+            fitting = {job.company for job in job_store.fitting(s.scalars(select(db.Job)))}
+        self.assertIn("Fabrikam Foods", fitting)
+        self.assertNotIn("Contoso Interiors", fitting)
+        self.assertIn("demo", finder.change_roles(["Sales Executive", "Business Development Executive"], "chennai"))
+        with db.session() as s:
+            fitting = {job.company for job in job_store.fitting(s.scalars(select(db.Job)))}
+        self.assertEqual(fitting, {"Contoso Interiors", "Trey Research", "Fourth Coffee"})
+        demo.fill()  # opening the demo again keeps the titles
+        self.assertEqual(db.get_setting("search_queries")[0], "Sales Executive")
+
+
+class NewTitlesTests(Home):
+    def test_titles_with_the_same_meaning(self):
+        for title, role, least in (("Frontend Developer", "Front End Engineer", 100), ("Front-End Engineer", "Frontend Developer", 100),
+                                   ("React Developer", "Front End Engineer", 100), ("Sales Representative", "Sales Executive", 100),
+                                   ("Senior Business Development Manager", "Business Development Executive", 60),
+                                   ("Inside Sales Manager", "Sales Executive", 60), ("Business Development Executive", "Sales Executive", 60)):
+            self.assertGreaterEqual(title_points(title, [role]), least, title)
+        for title, role in (("Mechanical Engineer", "Front End Engineer"), ("Executive Assistant", "Sales Executive"),
+                            ("Data Scientist", "Sales Executive"), ("Software Development Engineer", "Business Development Executive"),
+                            ("Business Development Executive", "Data Scientist"), ("React Native Developer", "Sales Executive")):
+            self.assertLess(title_points(title, [role]), 50, title)
+
+    def test_sales_skills_and_a_city_alone(self):
+        self.assertEqual(set(skills_in("CRM, cold calling and lead generation")), {"CRM", "Cold Calling", "Lead Generation"})
+        self.assertTrue(in_country("Chennai, Tamil Nadu", "chennai"))
+        self.assertTrue(in_country("Pune, India", "chennai"))
+
+    def test_new_titles_start_a_search_and_set_old_jobs_aside(self):
+        keys.save(keys.SERPAPI, "k" * 40)
+        db.set_setting("search_queries", ["Data Scientist"])
+        add = lambda title, kind, company: job_store.save(title, company, JD, "Chennai", [("x", f"https://a.example/{company}")], kind=kind, external_id=company)[0]
+        old, saved, pasted = add("Data Scientist", "google", "A"), add("Data Scientist", "google", "B"), add("Data Scientist", "pasted", "C")
+        with db.session() as s:
+            s.get(db.Job, saved).state = "saved"
+        everything = lambda: [job.id for job in job_store.fitting(self.jobs())]
+        self.assertEqual(finder.change_roles(["Data Scientist"], db.get_setting("search_location")), "")
+        self.assertEqual(len(everything()), 3)
+        self.assertIn("Looking for", finder.change_roles(["Data Scientist", "Sales Executive"], db.get_setting("search_location")))
+        with db.session() as s:
+            task = s.scalar(select(db.Task).where(db.Task.kind == "search"))
+        ran = []
+        with patch.object(finder, "search_jobs", lambda query, place: ran.append(query) or []), patch.object(finder.naukri, "search", return_value=[]):
+            worker.run_search(task.id, task.payload, lambda text: None)
+        self.assertEqual(ran, ["Sales Executive"])  # only the new title uses the quota
+        finder.change_roles(["Sales Executive"], db.get_setting("search_location"))
+        self.assertEqual(set(everything()), {saved, pasted})
+        add("Relationship Manager", "google", "D")  # Google lists it for the new titles, whatever its name
+        self.assertEqual(len(everything()), 3)
+        self.assertIn(old, [job.id for job in self.jobs()])
+
+    def jobs(self):
+        with db.session() as s:
+            return list(s.scalars(select(db.Job)))

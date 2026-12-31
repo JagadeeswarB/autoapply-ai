@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 
 import streamlit as st
 
+from agents import finder
 from services import auth, autopilot, backup, db, designs, job_store, keys, llm
 from website import common
 
@@ -47,7 +48,7 @@ with st.form("settings"):
     hours, minutes = map(int, db.get_setting("search_time").split(":"))
     search_time = st.time_input("Time", time(hours, minutes))
     queries = st.text_area("Job titles, one on each line", "\n".join(db.get_setting("search_queries")),
-                           help="Each line uses one search a day.")
+                           help="Each line uses one search a day. When you change them, a search for the new ones starts at once.")
     location = st.text_input("Search location", db.get_setting("search_location"))
     monthly = st.number_input("Most searches in a month", 0, 100000, db.get_setting("monthly_search_limit"))
     st.markdown("#### Applications")
@@ -77,8 +78,7 @@ with st.form("settings"):
         elif address.strip() and not name.endswith(".ts.net"):
             st.error("The private address must start with https:// and end with .ts.net.")
         else:
-            for key, value in (("search_time", search_time.strftime("%H:%M")), ("search_queries", titles),
-                               ("search_location", location.strip()), ("auto_track", track), ("auto_rounds", look), ("mail_alerts", alerts), ("monthly_search_limit", int(monthly)),
+            for key, value in (("search_time", search_time.strftime("%H:%M")), ("auto_track", track), ("auto_rounds", look), ("mail_alerts", alerts), ("monthly_search_limit", int(monthly)),
                                ("auto_prepare_min_score", int(least)),
                                ("daily_application_limit", int(daily)), ("follow_up_days", int(follow)),
                                ("resume_design", design),
@@ -90,8 +90,9 @@ with st.form("settings"):
                 except ValueError as error:
                     st.error(str(error))
                     st.stop()
+            found = finder.change_roles(list(dict.fromkeys(titles)), location.strip())
             job_store.rescore_all()  # the roles and place are part of the score
-            common.flash("Settings saved")
+            common.flash("Settings saved. " + found if found else "Settings saved")
             st.rerun()
 
 with st.expander("Change password"):

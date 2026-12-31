@@ -46,6 +46,8 @@ page = st.navigation({
                st.Page("settings.py", title="Settings", icon=":material/settings:"),
                st.Page("guide.py", title="Guide", icon=":material/help:")],
 }, expanded=True)
+if db.get_setting("demo"):
+    st.info("This is the demo. The person and all jobs are made up, and the search is off. For real jobs, stop it and run: python start.py", icon=":material/info:")
 with st.sidebar:
     st.caption(f"{common.MODES[db.get_setting('apply_mode')][0]}, {db.get_setting('daily_jobs')} jobs a day")
     st.link_button("Sign out", "/logout", icon=":material/logout:", width="stretch")

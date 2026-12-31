@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from services import db, paths, profile
 from services import spam
-from services.matching import score_job
+from services.matching import score_job, title_points
 
 
 def safe_link(url):
@@ -108,6 +108,21 @@ def age_days(job):
 
 def is_fresh(job):
     return age_days(job) <= FRESH_DAYS
+
+
+def other_role(job, roles, since):
+    """Whether a job was found for earlier job titles and does not fit the ones the user wants now.
+
+    since is when the titles changed. A job the user saved or added is always kept in the list.
+    """
+    return bool(since) and job.state != "saved" and job.last_seen.isoformat() < since and title_points(job.title, roles) < 50 \
+        and not any(link.kind == "pasted" for link in job.links) and bool(job.links)
+
+
+def fitting(jobs):
+    """The jobs without those for earlier job titles."""
+    roles, since = db.get_setting("search_queries"), db.get_setting("roles_since")
+    return [job for job in jobs if not other_role(job, roles, since)]
 
 
 def rank(job):

@@ -65,7 +65,11 @@ first, second, third = st.columns([3, 2, 2])
 words = first.text_input("Search", placeholder="Job ID, title, company or skill").lower().split()
 site = second.selectbox("Site", ["All sites"] + sorted({link.label for job in jobs for link in job.links}))
 order = third.selectbox("Sort by", list(sorting.WAYS), on_change=from_the_top)
-views = ["Open", "Saved", "Suspicious", "Hidden", "Closed"]
+fits = {job.id for job in job_store.fitting(jobs)}
+aside = [job for job in jobs if job.id not in fits and job.state != "hidden" and not job.closed]
+views = ["Open", "Saved", *(["Other roles"] if aside else []), "Suspicious", "Hidden", "Closed"]
+if st.session_state.get("jobs_view") not in views:
+    st.session_state.pop("jobs_view", None)
 view = st.segmented_control("Show", views, default=st.session_state.pop("jobs_view", "Open"), required=True)
 pay_only = st.toggle("Only jobs that state their pay")
 
@@ -76,6 +80,8 @@ def wanted(job):
             return False
     elif job.state == "hidden" or job.closed != (view == "Closed") or view == "Saved" and job.state != "saved" \
             or view == "Suspicious" and not job.suspicious:
+        return False
+    if view in ("Open", "Other roles") and (job.id in fits) != (view == "Open"):
         return False
     if pay_only and not pay.show(job):
         return False
@@ -89,8 +95,15 @@ shown = sorting.ordered([job for job in jobs if wanted(job)], order)
 queued = {task.payload.get("job_id") for task in common.active_tasks() if task.kind == "prepare"}
 st.caption(f"{len(shown)} job{'s' if len(shown) != 1 else ''}. "
            f"{sum(bool(pay.show(job)) for job in shown)} of them state their pay.")
+if aside and view == "Open":
+    st.caption(f"{len(aside)} more do not match your job titles ({', '.join(common.plain(role) for role in db.get_setting('search_queries'))}). "
+               "They are under Other roles.")
+elif view == "Other roles":
+    st.caption("Found for your earlier job titles. Save one to keep it in your list.")
 if not shown:
-    st.info("No jobs here. Change the filters, or add a job above.")
+    st.info("No jobs for your titles yet. They appear after the next search. Start one in Portals, or change the titles in Settings."
+            if view == "Open" and aside and not words and not pay_only and site == "All sites" else
+            "No jobs here. Change the filters, or add a job above.")
 
 
 def change(job_id, **values):

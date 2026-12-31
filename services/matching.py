@@ -16,7 +16,10 @@ Kubernetes;CI/CD;Git;GitHub;MLOps;MLflow;Kubeflow;Model Deployment;Flask;FastAPI
 MongoDB;Redis;Elasticsearch;Linux;Ollama;CUDA;React;Angular;Vue.js;Next.js;Node.js;Express.js;HTML;CSS;Tailwind;
 GraphQL;Spring Boot;Hibernate;Microservices;Golang;Rust;Kotlin;Swift;Flutter;React Native;Android;iOS;PHP;Laravel;Ruby;
 .NET;Terraform;Ansible;Jenkins;Selenium;Playwright;Cypress;JUnit;Postman;JIRA;Agile;Scrum;Figma;Salesforce;SAP;
-Tally;GST;Accounts Payable;Financial Modelling;SEO;Google Analytics;Google Ads;Content Writing;AutoCAD;SolidWorks""".replace("\n", "").split(";")
+Tally;GST;Accounts Payable;Financial Modelling;SEO;Google Analytics;Google Ads;Content Writing;AutoCAD;SolidWorks;
+CRM;HubSpot;Zoho;Lead Generation;Cold Calling;Business Development;B2B Sales;Inside Sales;Field Sales;Account Management;
+Client Acquisition;Upselling;Sales Forecasting;Negotiation;Market Research;Redux;jQuery;Bootstrap;SASS;Webpack;
+Responsive Design;Web Accessibility;Material UI;Jest""".replace("\n", "").split(";")
 
 TITLE_POINTS = [
     (100, r"data scien|machine learning|\bml\b|\bnlp\b|computer vision|applied scien|gen ?ai|generative ai|\bllm"),
@@ -35,8 +38,23 @@ DATA_ROLES = ["Data Scientist"]
 LEVELS = {"senior", "junior", "lead", "staff", "principal", "associate", "sr", "jr", "i", "ii", "iii", "the", "of", "and"}
 
 
+# Different words for the same work, and the words that only say what kind of post it is.
+SAME_WORK = [(r"front[ -]?end", "frontend"), (r"back[ -]?end", "backend"), (r"full[ -]?stack", "fullstack"),
+             (r"\b(react(?![ -]?native)|angular|vue|ui)(\.?js)?\b(?=.*\b(developer|engineer)\b)", r"\1 frontend"),
+             (r"business development", "bizdev sales"), (r"\b(account executive|tele ?call\w*|telesales)\b", r"\1 sales")]
+KINDS = [stems("engineer developer programmer"), stems("executive representative associate officer")]
+
+
+def plain_title(title):
+    title = title.lower()
+    for rule, same in SAME_WORK:
+        title = re.sub(rule, same, title)
+    return title
+
+
 def title_points(title, roles):
     """How close a job title is to the roles the user looks for, from 20 to 100."""
+    title, roles = plain_title(title), [plain_title(role) for role in roles]
     best = 20
     if any(re.search(rule, role, re.I) for role in roles for points, rule in TITLE_POINTS if points >= 80):
         # Data and AI roles have many names, so they get their own rules.
@@ -46,7 +64,9 @@ def title_points(title, roles):
         wanted = stems(" ".join(word for word in role.lower().split() if word not in LEVELS))
         if wanted:
             share = len(wanted & have) / len(wanted)
-            best = max(best, 100 if share == 1 else 60 if share >= 0.5 else 20)
+            field = wanted.difference(*KINDS) or wanted
+            same_kind = any(kind & wanted and kind & have for kind in KINDS)
+            best = max(best, 100 if share == 1 or field <= have and same_kind else 60 if share >= 0.5 and field & have else 20)
     if OTHER_WORK.search(title) and not any(OTHER_WORK.search(role) for role in roles):
         best = min(best, 30)
     return best
@@ -55,7 +75,7 @@ def title_points(title, roles):
 def in_country(location, place):
     """Whether a job is in the country at the end of a search location such as "Chennai, Tamil Nadu, India"."""
     parts = [part.strip().lower() for part in (place or "India").split(",") if part.strip()]
-    if parts[-1] == "india":
+    if not parts or INDIA.search(parts[-1]):  # "Chennai" alone also means India
         return bool(INDIA.search(location or ""))
     short = {"united states": ["usa", "u.s."], "united kingdom": ["uk", "england"]}.get(parts[-1], [])
     return any(re.search(rf"(?<![a-z]){re.escape(name)}(?![a-z])", (location or "").lower()) for name in parts + short)

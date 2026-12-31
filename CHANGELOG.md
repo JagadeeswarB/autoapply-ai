@@ -7,6 +7,7 @@ The first release of AutoApply AI, an AI job-search assistant that runs on your 
 ### What you can do
 
 - **Find jobs** through Google Jobs, Naukri posts in Google, and the career pages of companies on Greenhouse, Lever and Ashby. Each job gets an ID, a match score, a scam check and its stated pay.
+- **Change your job titles** at any time. A search for the new ones starts at once, and jobs that no longer match wait under Other roles.
 - **Tailor your resume** for each job. A fact check rejects any line that adds a skill, number or claim you did not write, and you see the old and new wording side by side.
 - **Write a cover letter** from lines of your own resume, and make a PDF in one of three designs.
 - **Apply your way:** Manual (the default), Semi, which fills in the form and leaves Submit to you, or Auto, which you must turn on yourself. A browser extension fills in other company sites.

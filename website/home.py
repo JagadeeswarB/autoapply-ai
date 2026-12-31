@@ -8,13 +8,12 @@ from services import applications, db, interview, job_store, keys, learning, mai
 from website import common, radar
 
 with db.session() as s:
-    new_jobs = [job for job in s.scalars(select(db.Job).where(
+    new_jobs = [job for job in job_store.fitting(s.scalars(select(db.Job).where(
         db.Job.state != "hidden", db.Job.score >= radar.LOWEST, db.Job.closed.is_(False),
-        db.Job.id.not_in(select(db.Application.job_id)))) if not job.suspicious]
+        db.Job.id.not_in(select(db.Application.job_id))))) if not job.suspicious]
     new_jobs.sort(key=job_store.rank, reverse=True)
     everything = list(s.scalars(select(db.Application).order_by(db.Application.created.desc())))
-    open_jobs = s.scalar(select(func.count()).select_from(db.Job).where(
-        db.Job.state != "hidden", db.Job.closed.is_(False)))
+    open_jobs = len(job_store.fitting(s.scalars(select(db.Job).where(db.Job.state != "hidden", db.Job.closed.is_(False)))))
     flagged = s.scalar(select(func.count()).select_from(db.Job).where(
         db.Job.spam_level != "ok", db.Job.spam_cleared.is_(False), db.Job.state != "hidden", db.Job.closed.is_(False)))
 

@@ -5,6 +5,7 @@ The website runs this once a day through its worker. Running this file directly 
 import requests
 
 from services import keys
+from services.matching import INDIA
 
 URL = "https://serpapi.com/search.json"
 ACCOUNT_URL = "https://serpapi.com/account.json"
@@ -41,7 +42,8 @@ def web_search(query, location=LOCATION, recent=True):
 
 
 def country(location):
-    code = COUNTRIES.get((location or "").split(",")[-1].strip().lower())
+    last = (location or "").split(",")[-1].strip().lower()
+    code = COUNTRIES.get(last) or ("in" if INDIA.search(last) else "")
     return {"gl": code} if code else {}
 
 

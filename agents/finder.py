@@ -8,7 +8,7 @@ from agents import boards, naukri
 from job_search import apply_links, search_jobs
 from services import db, job_store, keys
 from services.llm import ask_json
-from services.matching import is_relevant, title_points
+from services.matching import in_country, is_relevant, title_points
 
 
 GOOGLE_NAME = "Google Jobs (LinkedIn, Glassdoor, Foundit, Shine and others)"
@@ -38,7 +38,7 @@ def naukri_source():
     with db.session() as s:
         source = s.scalar(select(db.Source).where(db.Source.kind == "naukri"))
         if source is None:
-            source = db.Source(kind="naukri", name="Naukri", enabled="india" in db.get_setting("search_location").lower())
+            source = db.Source(kind="naukri", name="Naukri", enabled=in_country("India", db.get_setting("search_location")))
             s.add(source)
             s.flush()
         return source.id, source.enabled
@@ -47,6 +47,30 @@ def naukri_source():
 def search_cost():
     """How many SerpApi searches one daily search uses."""
     return google_source()[1] * len(db.get_setting("search_queries")) + naukri_source()[1]
+
+
+def change_roles(titles, location):
+    """Save new job titles and place, and look for their jobs at once. Returns what happens next, in plain words."""
+    old, old_place = db.get_setting("search_queries"), db.get_setting("search_location")
+    if (titles, location) == (old, old_place):
+        return ""
+    db.set_setting("search_queries", titles)
+    db.set_setting("search_location", location)
+    if set(titles) != set(old):
+        db.set_setting("roles_since", datetime.now().isoformat())
+    if db.get_setting("demo"):
+        return "This is the demo, so there is no new search. Jobs for other roles are under Other roles"
+    if set(titles) <= set(old) and location == old_place:
+        return "Jobs for the titles you removed are under Other roles"
+    with db.session() as s:
+        companies = s.scalar(select(db.Source.id).where(db.Source.kind.in_(boards.NAMES), db.Source.enabled).limit(1))
+    if not keys.get(keys.SERPAPI) and not companies:
+        return "To find jobs for the new titles, add a SerpApi key here or a company page in Portals"
+    if db.get_setting("paused") or "search" in db.get_setting("agents_off"):
+        return "The search is paused. Turn it on to find jobs for the new titles"
+    # Titles that were searched before wait for the daily search, to save the quota.
+    db.add_task("search", skip=[] if location != old_place else [title for title in titles if title in old])
+    return "Looking for jobs with the new titles now"
 
 
 def count_search():

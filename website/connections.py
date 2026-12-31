@@ -25,7 +25,9 @@ def change(source_id, **values):
 roles, place = db.get_setting("search_queries"), db.get_setting("search_location")
 used, limit, cost = finder.searches_used(), db.get_setting("monthly_search_limit"), finder.search_cost()
 st.subheader("Daily search")
-if not keys.get(keys.SERPAPI):
+if db.get_setting("demo"):
+    st.warning("The search is off in the demo. For real jobs, stop it and run: python start.py")
+elif not keys.get(keys.SERPAPI):
     st.warning("Add a SerpApi key in Settings to search Google Jobs and Naukri each day. Company pages work without it.")
 
 
@@ -51,7 +53,7 @@ for column, kind, text in (
         with column:
             search_card(source, text)
 with st.container(horizontal=True, vertical_alignment="center"):
-    if st.button(f"Search now (uses {cost})", type="primary", disabled=used + cost > limit or not keys.get(keys.SERPAPI)):
+    if st.button(f"Search now (uses {cost})", type="primary", disabled=used + cost > limit or not keys.get(keys.SERPAPI) or db.get_setting("demo")):
         db.add_task("search")
         common.flash("Search added to the worker's list")
         st.rerun()

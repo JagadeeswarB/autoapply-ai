@@ -7,7 +7,7 @@ from urllib.parse import quote_plus
 
 from sqlalchemy import select
 
-from services import db, profile
+from services import db, job_store, profile
 from services.llm import ask_json
 from services.matching import missing_skills
 
@@ -80,7 +80,7 @@ def suggestions(limit=12):
             db.Job.closed.is_(False), db.Job.state != "hidden", db.Job.score >= least).order_by(db.Job.score.desc())))
         done = set(s.scalars(select(db.Learning.skill)))
     counts, examples = Counter(), {}
-    for job in jobs:
+    for job in job_store.fitting(jobs):
         if job.suspicious == "scam":
             continue
         for skill in missing_for(job):

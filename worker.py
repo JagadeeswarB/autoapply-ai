@@ -20,7 +20,7 @@ log = logging.getLogger("worker")
 # ---------- the tasks ----------
 
 def run_search(task_id, payload, progress):
-    done = list(payload.get("done", []))
+    done = list(payload.get("done", [])) or list(payload.get("skip", []))
 
     def mark_done(query):
         done.append(query)
@@ -44,7 +44,7 @@ def queue_best_jobs():
         rows = s.scalars(select(db.Job).where(
             db.Job.state != "hidden", db.Job.closed.is_(False), db.Job.score >= db.get_setting("auto_prepare_min_score"),
             db.Job.id.not_in(taken)).order_by(db.Job.score.desc(), db.Job.first_seen.desc()))
-        ids = [job.id for job in sorted(rows, key=job_store.rank, reverse=True)
+        ids = [job.id for job in sorted(job_store.fitting(rows), key=job_store.rank, reverse=True)
                if len(job.description) >= 200 and job.links and not job.suspicious][:count]
     for job_id in ids:
         db.add_task("prepare", job_id=job_id)

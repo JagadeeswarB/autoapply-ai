@@ -6,7 +6,7 @@
 python start.py --demo
 ```
 
-It opens http://localhost:8502 with a made-up person, Asha Example, and eight made-up jobs. It uses Ollama with `qwen3:4b`, and keeps its data in `data/demo`, apart from your own. The daily search and the mailbox are off. The links of the jobs lead nowhere.
+It opens http://localhost:8502 with a made-up person, Asha Example, and made-up jobs in data, sales and front-end work. It starts with the job title Data Scientist. Change the titles in Settings, for example to Sales Executive or Front End Engineer, and the list changes with them. It uses Ollama with `qwen3:4b`, and keeps its data in `data/demo`, apart from your own. **The search and the mailbox are off, so the demo never finds real jobs.** For those, run `python start.py` without `--demo`. The links of the jobs lead nowhere.
 
 Open it in a private browser window. Otherwise signing in to the demo signs you out of your own website, because both are on `localhost`.
 
