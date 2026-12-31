@@ -1,10 +1,35 @@
 # AutoApply AI
 
-AutoApply AI is a job-search assistant that runs on your own computer. It finds jobs, checks them for spam, scores them against your resume, makes a tailored resume and cover letter for each one, helps you apply and keep track, and prepares you for the interview.
+**A free AI job-search assistant that runs on your own computer, and checks every line so it doesn't invent things on your resume.**
+
+[![Release](https://img.shields.io/github/v/release/JagadeeswarB/autoapply-ai)](https://github.com/JagadeeswarB/autoapply-ai/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)
+
+It finds jobs, warns you about scams, writes a tailored resume and cover letter for each one, helps you apply, and then interviews you for practice.
+
+<!-- Demo video: record it with docs/DEMO.md, drag the file into this page in GitHub's editor, and put the link it makes here. -->
 
 ![Home page with a map of your matches, where nearer dots fit you better](docs/images/home.png)
 
 *All names, companies and jobs in the pictures are made up.*
+
+## Why it is different
+
+- **Your resume stays true.** A fact check compares each new line with your own, and rejects added skills, numbers or claims. You see the old and new wording side by side.
+- **It can run fully on your computer.** With Ollama there is no AI bill, and your resume is not sent to an AI company. You can use a Claude or ChatGPT key instead.
+- **You decide what is sent.** By default nothing is submitted for you, and the website never asks for a job-site password.
+- **It goes on after you apply.** It tracks replies, shows the likely interview rounds, and holds a spoken mock interview with marks out of 10 and the reason for each point.
+
+## Try it with made-up data
+
+You need [Python](https://www.python.org/downloads/) 3.10 or newer, [Git](https://git-scm.com/downloads), and [Ollama](https://ollama.com/download) with `ollama pull qwen3:4b`.
+
+```powershell
+git clone https://github.com/JagadeeswarB/autoapply-ai.git
+cd autoapply-ai
+python start.py --demo
+```
+
+This opens a second website at http://localhost:8502 with a made-up person and eight made-up jobs. For your own search, see [Start it](#start-it). If the project helps you, a star helps other people find it.
 
 ## What it does
 
@@ -54,6 +79,17 @@ The first start installs the packages, creates the database and opens http://loc
 
 The website then asks for five things: your AI model, your resume, your details, the jobs you want, and how to apply. To use Ollama, [install it](https://ollama.com/download) and run `ollama pull qwen3:4b` first. The daily Google and Naukri search needs a [SerpApi](https://serpapi.com) key.
 
+## What the AI costs
+
+With **Ollama** there is no charge and no token limit, because the model runs on your computer. With your own **Claude or ChatGPT key**, that company charges for each use:
+
+| Task | Measured with Ollama | Estimate with a Claude or ChatGPT key |
+|---|---|---|
+| One application: tailored resume and cover letter | 3,700 to 4,200 tokens in, 900 to 1,700 out | up to 8,000 in and 8,000 out |
+| One mock interview: 5 questions, each with a follow-up | about 7,500 in, 1,500 out | up to 15,000 in and 8,000 out |
+
+The measurements used `qwen3:4b`, a one-page resume, four job posts of 3,000 to 8,500 letters, and typed answers of about 80 words. The estimates are higher because those models count words differently and think before they answer, and thinking is charged as output. They were not checked with a real key. At the prices of December 2026, that is roughly 3 to 25 US cents for either task with Claude Opus 5.6, half as much with GPT-6.2 Sol, and under 1 cent with Claude Haiku 5.5. Form answers come from your Profile and use no AI. Interview questions, study plans and the Adviser use more tokens when you ask for them.
+
 ## How it works
 
 ```mermaid
@@ -96,6 +132,8 @@ It is built with Python, Streamlit, SQLite, SQLAlchemy, Playwright and MCP. [Arc
 - [Guide](GUIDE.md): daily use, what each job site allows, and iPhone access
 - [Setup](docs/SETUP.md): requirements, keys, MCP, tests and common problems
 - [Architecture](docs/ARCHITECTURE.md): the agents, data and safety rules
+- [Demo](docs/DEMO.md): made-up data, and a script for a one-minute video
+- [Changes](CHANGELOG.md): what is in each version
 
 ## What has not been tested
 

@@ -4,9 +4,11 @@ from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from unittest.mock import patch
 
+from sqlalchemy import select
+
 import worker
 from agents import finder
-from services import adviser, alerts, applications, db, gaps, insights, job_store, keys, linkedin, mail, marks, mock, outreach, paths, profile, rounds, sorting, voice
+from services import adviser, alerts, applications, db, demo, gaps, insights, job_store, keys, linkedin, mail, marks, mock, outreach, paths, profile, rounds, sorting, voice
 from tests.test_resume_workflow import JD
 from tests.test_version3 import DETAILS, Home, Mailbox, message
 
@@ -396,3 +398,20 @@ class MockInterviewTests(Home):
                 voice.hear(b"sound")
         voice.remove()
         self.assertEqual(voice.model(), "")
+
+
+class DemoTests(Home):
+    def test_the_demo_fills_only_an_empty_place(self):
+        self.assertFalse(demo.fill())  # a resume is already here
+
+    def test_made_up_jobs_are_scored_and_the_scam_is_seen(self):
+        paths.get_master_file().unlink()
+        db.set_setting("setup_done", False)
+        self.assertTrue(demo.fill())
+        with db.session() as s:
+            jobs = {job.company: job for job in s.scalars(select(db.Job)) if job.company in {row[1] for row in demo.JOBS}}
+        self.assertEqual(len(jobs), len(demo.JOBS))
+        self.assertGreater(jobs["Fabrikam Foods"].score, jobs["Woodgrove Bank"].score)
+        self.assertEqual(jobs["Quick Career Hub"].spam_level, "scam")
+        self.assertEqual(profile.load()["full_name"], "Asha Example")
+        self.assertIn("search", db.get_setting("agents_off"))

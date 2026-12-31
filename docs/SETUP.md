@@ -25,6 +25,7 @@ The first run makes a private Python environment in `.venv`, installs the packag
 | `python start.py --no-browser` | Starts it without opening the browser |
 | `python start.py --install-only` | Installs the packages only |
 | `python start.py --stop` | Stops it |
+| `python start.py --demo` | Opens a second website with made-up data. See [Demo](DEMO.md) |
 
 On Windows, `Start AutoApply.bat` and `Stop AutoApply.bat` do the same. `Start with Windows.bat` turns automatic starting on or off.
 

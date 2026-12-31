@@ -2,6 +2,7 @@
 
 The first run makes a private Python environment in .venv, installs the packages and creates the database.
 Later runs only start the website. To stop it: python start.py --stop
+Add --demo to open a second website with made-up data, on another port.
 """
 import hashlib
 import os
@@ -16,6 +17,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 NEEDS = HERE / "requirements.txt"
 WINDOWS = os.name == "nt"
+DEMO = "--demo" in sys.argv
+if DEMO:
+    os.environ.update(AUTOAPPLY_HOME=str(HERE / "data" / "demo"), AUTOAPPLY_PORT="8502")
 PORT = os.getenv("AUTOAPPLY_PORT", "8501")
 
 
@@ -80,6 +84,8 @@ def main():
     if "--install-only" in sys.argv:
         print("Everything is installed.")
         return
+    if DEMO:
+        subprocess.run([str(python), "-m", "services.demo"], check=True)
     quiet = [flag for flag in ("--no-browser",) if flag in sys.argv]
     # Started on its own, so the website keeps running after this window is closed.
     apart = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else \
@@ -89,10 +95,10 @@ def main():
     print("Starting the website ...", flush=True)
     for _ in range(90):
         if is_up():
-            print(f"AutoApply AI is running at http://localhost:{PORT}\nTo stop it: python start.py --stop")
+            print(f"AutoApply AI is running at http://localhost:{PORT}\nTo stop it: python start.py --stop{' --demo' if DEMO else ''}")
             return
         time.sleep(1)
-    sys.exit("The website did not start. Look in data/logs/app.out.log and data/logs/launcher.log.")
+    sys.exit(f"The website did not start. Look in data/{'demo/data/' if DEMO else ''}logs for the reason.")
 
 
 if __name__ == "__main__":
